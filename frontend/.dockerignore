@@ -3,4 +3,5 @@ dist/
 .idea/
 .vscode/
 .git/
+.env
 npm-debug.log*
