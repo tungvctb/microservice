@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Inventory.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- dotnet test luôn dùng file này, kể cả khi không chạy qua test.ps1 -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/../../../../shared/BuildingBlocks/BuildingBlocks.Testing/test.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Inventory.Infrastructure/Inventory.Infrastructure.csproj" />
+    <!-- Catalog là bên phát event product.created: test luồng Catalog → Kafka → Inventory cần cả hai service -->
+    <ProjectReference Include="../../../product/src/Product.Infrastructure/Product.Infrastructure.csproj" />
+    <ProjectReference Include="../../../../shared/BuildingBlocks/BuildingBlocks.Testing/BuildingBlocks.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

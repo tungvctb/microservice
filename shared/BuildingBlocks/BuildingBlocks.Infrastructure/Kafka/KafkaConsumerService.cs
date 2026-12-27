@@ -88,7 +88,8 @@ public sealed class KafkaConsumerService(
         consumer.Close();
     }
 
-    private async Task ProcessWithRetryAsync(ConsumeResult<string, string> result, CancellationToken ct)
+    // internal: test gọi thẳng bước xử lý một message mà không cần broker (BuildingBlocks.Testing).
+    internal async Task ProcessWithRetryAsync(ConsumeResult<string, string> result, CancellationToken ct)
     {
         var eventTypeName = GetHeader(result, KafkaProducer.EventTypeHeader);
         if (string.IsNullOrEmpty(eventTypeName))
