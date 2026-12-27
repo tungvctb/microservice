@@ -6,6 +6,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BuildingBlocks.Testing" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BuildingBlocks.Core/BuildingBlocks.Core.csproj" />
     <ProjectReference Include="../BuildingBlocks.Application/BuildingBlocks.Application.csproj" />
     <ProjectReference Include="../BuildingBlocks.Contracts/BuildingBlocks.Contracts.csproj" />
