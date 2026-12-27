@@ -15,6 +15,29 @@ dotnet tool restore      # khôi phục dotnet-ef từ .config/dotnet-tools.json
 
 ---
 
+## Chạy test
+
+```powershell
+pwsh test.ps1                                          # toàn bộ, trên Windows
+pwsh test.ps1 -Service order --filter PlaceOrder       # một service, lọc theo tên
+```
+
+Script tự dựng một PostgreSQL tạm (cần bản cài ở `C:\Program Files\PostgreSQL\18\bin`, hoặc đặt `ECOM_PG_BIN`),
+build `Ecommerce.All.sln` ra thư mục ngoài repo, chạy test rồi dọn sạch.
+
+| Biến môi trường | Ý nghĩa |
+|---|---|
+| `ECOM_TEST_PG` | Máy chủ PostgreSQL dành cho test, **không** có `Database=`, ví dụ `Host=127.0.0.1;Port=56123;Username=postgres`. `test.ps1` tự đặt; chạy `dotnet test` tay thì phải đặt, thiếu là test cần DB báo lỗi |
+| `ECOM_TEST_KAFKA` | Bootstrap servers của một Kafka dành cho test. Không đặt thì test qua Kafka thật bị bỏ qua, luồng đó vẫn được test qua bus giả |
+
+- Test từ chối chạy với PostgreSQL ở cổng 5432 của máy này: đó có thể là DB thật, `appsettings.json` cũng trỏ vào đó.
+- Mỗi lớp test tự tạo database `ecomtest_*` rồi xóa khi xong.
+- Hạ tầng trong tiến trình là code thật (interceptor outbox, `OutboxProcessor`, inbox, dispatcher). Chỉ Redis, gRPC và
+  Kafka (khi không có broker) là bản giả, đặt ở `shared/BuildingBlocks/BuildingBlocks.Testing`.
+- Thêm project mới thì thêm vào cả `.sln` của service lẫn `Ecommerce.All.sln`: `dotnet sln Ecommerce.All.sln add <csproj>`.
+
+---
+
 ## Quy ước code
 
 ### Backend
