@@ -3,6 +3,7 @@ using BuildingBlocks.Infrastructure.Kafka;
 using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Order.Application.Orders.Commands;
 using Order.Infrastructure.Persistence;
 
 namespace Order.Tests;
@@ -79,6 +80,25 @@ public sealed class OrderOutboxTests
         await host.RunOutboxProcessorAsync();
         Assert.Single(host.Bus.MessagesFor(order.Id.ToString()));
         Assert.Single(host.Bus.MessagesFor(next.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task Cac_event_cua_mot_don_cho_gui_cung_luc_thi_ra_dung_thu_tu_phat_sinh()
+    {
+        await using var host = await OrderTestHost.StartAsync();
+        var order = await host.PlaceOrderAsync();
+        await host.DeliverAsync(new PaymentSucceededIntegrationEvent
+        {
+            PaymentId = Guid.NewGuid(), OrderId = order.Id, CustomerId = order.CustomerId, Amount = 300_000m, TransactionRef = "TX-1"
+        });
+        DomainAssert.Succeeded(await host.SendAsync(new CompleteOrderCommand(order.Id)));
+        Assert.Equal(3, await host.WithDbAsync(db => db.OutboxMessages.CountAsync(m => m.ProcessedOnUtc == null)));
+
+        await host.RunOutboxProcessorAsync();
+
+        // Service nhận mà thấy order.completed trước order.placed là xử lý sai
+        Assert.Equal(new[] { "order.placed", "order.confirmed", "order.completed" },
+            host.Bus.MessagesFor(order.Id.ToString()).Select(m => m.EventType));
     }
 
     [Fact]

@@ -141,6 +141,20 @@ public sealed class TestDatabase : IAsyncDisposable
         return new TestDatabase(name, target.ConnectionString, admin.ConnectionString);
     }
 
+    /// <summary>
+    /// Số kết nối đang chờ khóa, để test biết các thao tác chạy cùng lúc đã đọc xong và tới lượt ghi.
+    /// Dùng kết nối riêng: trong một giao dịch, pg_stat_activity giữ nguyên ảnh chụp của lần đọc đầu.
+    /// </summary>
+    public async Task<long> WaitingOnLockAsync()
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            connection);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_dropped) return;

@@ -111,6 +111,21 @@ public sealed class ProductCommandTests : IClassFixture<ProductFixture>
     }
 
     [Fact]
+    public async Task Sua_thong_tin_ghi_outbox_product_updated()
+    {
+        var id = await ProductAsync();
+
+        var updated = await _host.SendAsync(new UpdateProductCommand(id, "Bàn phím cơ", null, await CategoryAsync(), null));
+        DomainAssert.Succeeded(updated);
+
+        var rows = await _host.OutboxForAsync(id);
+        Assert.Equal(new[] { "product.created", "product.updated" }, rows.Select(r => r.EventType));
+        Assert.Equal(KafkaTopics.ProductEvents, rows[1].Topic);
+        var @event = rows[1].ReadAs<ProductUpdatedIntegrationEvent>();
+        Assert.Equal((id, updated.Value.Sku, "Bàn phím cơ", true), (@event.ProductId, @event.Sku, @event.Name, @event.IsActive));
+    }
+
+    [Fact]
     public async Task Xoa_san_pham_van_phat_product_deleted_trong_cung_lan_luu()
     {
         var id = await ProductAsync();

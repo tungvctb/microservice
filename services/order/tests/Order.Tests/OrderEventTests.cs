@@ -1,6 +1,8 @@
 using BuildingBlocks.Contracts.IntegrationEvents;
 using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Order.Application.Orders.Commands;
 using Order.Domain.Enums;
 using Order.Infrastructure.Persistence;
@@ -94,6 +96,70 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
         Assert.Empty(await _host.InboxForAsync(paid.EventId));
         var dead = Assert.Single(_host.Bus.MessagesFor(order.Id.ToString()));
         Assert.Equal(KafkaTopics.DeadLetterFor(KafkaTopics.PaymentEvents), dead.Topic);
+    }
+
+    /// <summary>
+    /// Hai thao tác cùng đọc đơn rồi mới ghi, thao tác đầu ghi trước: giữ khóa dòng đơn tới khi cả hai cùng chờ.
+    /// </summary>
+    private async Task RunTogetherAsync(Guid orderId, Func<Task> first, Func<Task> second)
+    {
+        await using var holder = new NpgsqlConnection(_host.Database.ConnectionString);
+        await holder.OpenAsync();
+        await using var transaction = await holder.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand(
+                         "SELECT 1 FROM ordering.orders WHERE \"Id\" = @id FOR UPDATE", holder, transaction))
+        {
+            hold.Parameters.AddWithValue("id", orderId);
+            await hold.ExecuteScalarAsync();
+        }
+
+        Task WaitingAsync(int count) => Eventually.TrueAsync(
+            async () => await _host.Database.WaitingOnLockAsync() == count,
+            $"{count} thao tác cùng chờ ghi dòng đơn", diagnostics: _host.Problems);
+
+        var firstRun = Task.Run(first);
+        await WaitingAsync(1);
+        var secondRun = Task.Run(second);
+        await WaitingAsync(2);
+
+        await transaction.CommitAsync();
+        await Task.WhenAll(firstRun, secondRun);
+    }
+
+    [Fact]
+    public async Task Khach_huy_dung_luc_tien_ve_ma_tien_ghi_truoc_thi_lenh_huy_bi_chan()
+    {
+        var order = await _host.PlaceOrderAsync();
+        var paid = Paid(order.Id);
+
+        await RunTogetherAsync(order.Id,
+            () => _host.DeliverAsync(paid),
+            () => Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+                () => _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý"))));
+
+        // Lệnh hủy đọc trạng thái cũ nên không được ghi đè, cũng không được phát order.cancelled
+        var saved = await _host.OrderAsync(order.Id);
+        Assert.Equal((OrderStatus.Confirmed, paid.PaymentId, null), (saved!.Status, saved.PaymentId, saved.CancellationReason));
+        Assert.Equal(new[] { "order.placed", "order.confirmed" }, await EventTypesAsync(order.Id));
+    }
+
+    [Fact]
+    public async Task Khach_huy_dung_luc_tien_ve_ma_lenh_huy_ghi_truoc_thi_don_van_huy_va_tien_vao_DLQ()
+    {
+        var order = await _host.PlaceOrderAsync();
+        var paid = Paid(order.Id);
+
+        await RunTogetherAsync(order.Id,
+            async () => DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý"))),
+            () => _host.DeliverAsync(paid));
+
+        // Consumer thử lại, đọc thấy đơn đã hủy: để người xử lý hoàn tiền chứ không xác nhận đơn
+        var saved = await _host.OrderAsync(order.Id);
+        Assert.Equal((OrderStatus.Cancelled, null), (saved!.Status, saved.PaymentId));
+        Assert.Equal(new[] { "order.placed", "order.cancelled" }, await EventTypesAsync(order.Id));
+        Assert.Empty(await _host.InboxForAsync(paid.EventId));
+        Assert.Equal(KafkaTopics.DeadLetterFor(KafkaTopics.PaymentEvents),
+            Assert.Single(_host.Bus.MessagesFor(order.Id.ToString())).Topic);
     }
 
     [Fact]

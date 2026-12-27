@@ -4,9 +4,11 @@ using BuildingBlocks.Testing;
 using Inventory.Application.Reservations.Commands;
 using Inventory.Application.Stocks.Queries;
 using Inventory.Domain.Enums;
+using Inventory.Domain.Repositories;
 using Inventory.Infrastructure.BackgroundJobs;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Inventory.Tests;
 
@@ -120,6 +122,14 @@ public sealed class ReservationLifecycleTests : IClassFixture<InventoryFixture>
         Assert.Equal(0, await MovementsAsync(productId, StockMovementType.Outbound));
     }
 
+    /// <summary>Các đơn mà job sẽ thấy là quá hạn. Giới hạn đủ lớn để đơn của test khác trong lớp không che mất.</summary>
+    private async Task<IReadOnlyList<Guid>> ExpiredOrdersAsync()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var expired = await scope.ServiceProvider.GetRequiredService<IReservationRepository>().GetExpiredAsync(1000);
+        return expired.Select(r => r.OrderId).ToList();
+    }
+
     [Fact]
     public async Task Het_han_giu_cho_thi_job_nen_tu_nha_hang_con_han_thi_khong_dung()
     {
@@ -129,6 +139,11 @@ public sealed class ReservationLifecycleTests : IClassFixture<InventoryFixture>
         Assert.Equal(6, (await _host.StockAsync(productId)).QuantityReserved);
 
         await Task.Delay(1500);   // quá hạn 1 giây của đơn đầu
+
+        // Hỏi thẳng danh sách job sẽ nhả: chỉ nhìn đơn còn hạn sau khi job chạy thì có lúc job chưa kịp đụng tới nó
+        var expired = await ExpiredOrdersAsync();
+        Assert.Contains(expiring, expired);
+        Assert.DoesNotContain(stillValid, expired);
 
         await using (await _host.StartBackgroundAsync<ReservationExpiryJob>())
         {
@@ -147,6 +162,7 @@ public sealed class ReservationLifecycleTests : IClassFixture<InventoryFixture>
 
         Assert.Contains(await _host.OutboxForAsync(expiring), r => r.EventType == "inventory.stock_released");
         Assert.DoesNotContain(await _host.OutboxForAsync(stillValid), r => r.EventType == "inventory.stock_released");
+        Assert.DoesNotContain(expiring, await ExpiredOrdersAsync());   // nhả rồi thì vòng sau không lấy lại
     }
 
     [Fact]
@@ -163,5 +179,28 @@ public sealed class ReservationLifecycleTests : IClassFixture<InventoryFixture>
         // Giữ chỗ xong phải xóa cache, nếu không khách vẫn thấy còn 10
         var second = await _host.AskAsync(new GetStockByProductQuery(productId));
         Assert.Equal(6, second.Value.QuantityAvailable);
+    }
+
+    [Fact]
+    public async Task Chot_va_nha_giu_cho_cung_xoa_cache_ton()
+    {
+        var productId = await _host.SeedStockAsync(10);
+        var committed = await ReserveAsync(productId, 4);
+        var released = await ReserveAsync(productId, 3);
+
+        async Task<(int OnHand, int Available)> ReadThroughCacheAsync()
+        {
+            var stock = (await _host.AskAsync(new GetStockByProductQuery(productId))).Value;
+            Assert.Contains(_host.Cache.Keys, k => k.Contains(productId.ToString()));
+            return (stock.QuantityOnHand, stock.QuantityAvailable);
+        }
+
+        Assert.Equal((10, 3), await ReadThroughCacheAsync());
+
+        DomainAssert.Succeeded(await _host.SendAsync(new CommitReservationCommand(committed)));
+        Assert.Equal((6, 3), await ReadThroughCacheAsync());
+
+        DomainAssert.Succeeded(await _host.SendAsync(new ReleaseReservationCommand(released, "Khách hủy")));
+        Assert.Equal((6, 6), await ReadThroughCacheAsync());
     }
 }

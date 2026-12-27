@@ -31,6 +31,7 @@ build `Ecommerce.All.sln` ra thư mục ngoài repo, chạy test rồi dọn s�
 | `ECOM_TEST_KAFKA` | Bootstrap servers của một Kafka dành cho test. Không đặt thì test qua Kafka thật bị bỏ qua, luồng đó vẫn được test qua bus giả |
 
 - Test từ chối chạy với PostgreSQL ở cổng 5432 của máy này: đó có thể là DB thật, `appsettings.json` cũng trỏ vào đó.
+- Tương tự, test từ chối Kafka ở cổng 9092 (`docker-compose.yml`) và 8392 (ecommerce DEV) của máy này: service thật đang nghe ở đó.
 - Mỗi lớp test tự tạo database `ecomtest_*` rồi xóa khi xong.
 - Hạ tầng trong tiến trình là code thật (interceptor outbox, `OutboxProcessor`, inbox, dispatcher). Chỉ Redis, gRPC và
   Kafka (khi không có broker) là bản giả, đặt ở `shared/BuildingBlocks/BuildingBlocks.Testing`.

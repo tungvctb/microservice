@@ -79,6 +79,12 @@ public sealed class ServiceTestHost<TContext> : IAsyncDisposable
         Action<WebApplicationBuilder, string> compose, ServiceTestHostOptions? options = null)
     {
         options ??= new ServiceTestHostOptions();
+
+        // Cổng 9 không ai nghe: lỡ có code nào dùng Kafka thật khi đang ở chế độ bus giả thì lỗi ngay
+        const string kafkaKey = "Kafka:BootstrapServers";
+        var kafka = options.Settings.GetValueOrDefault(kafkaKey) ?? options.KafkaBootstrapServers ?? "127.0.0.1:9";
+        TestKafka.EnsureNotRealBroker(kafka, $"{kafkaKey} của host test");
+
         var database = await TestDatabase.CreateAsync(label);
 
         try
@@ -92,12 +98,11 @@ public sealed class ServiceTestHost<TContext> : IAsyncDisposable
             var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = database.ConnectionString,
-                // Cổng 9 không ai nghe: lỡ có code nào dùng Kafka thật khi đang ở chế độ bus giả thì lỗi ngay
-                ["Kafka:BootstrapServers"] = options.KafkaBootstrapServers ?? "127.0.0.1:9",
                 ["Kafka:RetryDelayMs"] = "20",
                 ["Outbox:PollingIntervalSeconds"] = "1"
             };
             foreach (var (key, value) in options.Settings) settings[key] = value;
+            settings[kafkaKey] = kafka;
             builder.Configuration.AddInMemoryCollection(settings);
 
             // Những gì AddServiceDefaults đăng ký mà tầng Application cần
@@ -195,6 +200,10 @@ public sealed class ServiceTestHost<TContext> : IAsyncDisposable
     }
 
     // ---------- Việc chạy nền ----------
+
+    /// <summary>Kiểu của các IHostedService đã đăng ký, là những gì host thật tự chạy. Ở đây không chạy chúng.</summary>
+    public IReadOnlyList<Type> HostedServiceTypes =>
+        Services.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
 
     /// <summary>Chạy một BackgroundService thật của service (job, processor). Dispose để dừng.</summary>
     public async Task<IAsyncDisposable> StartBackgroundAsync<TService>() where TService : BackgroundService

@@ -1,5 +1,6 @@
 using BuildingBlocks.Contracts.IntegrationEvents;
 using BuildingBlocks.Core.Results;
+using BuildingBlocks.Infrastructure.Outbox;
 using BuildingBlocks.Testing;
 using Inventory.Application.Common;
 using Inventory.Application.Reservations.Commands;
@@ -71,6 +72,25 @@ public sealed class ReserveStockTests : IClassFixture<InventoryFixture>
             .Select(m => m.ReadAs<StockLevelChangedIntegrationEvent>().QuantityAvailable)
             .ToList();
         Assert.Equal(new[] { 10, 6 }, levels);
+    }
+
+    [Fact]
+    public async Task Giu_cho_lam_ton_cham_nguong_thi_ghi_outbox_canh_bao_sap_het()
+    {
+        var productId = await _host.SeedStockAsync(10, reorderLevel: 7);
+        async Task<List<OutboxMessage>> WarningsAsync() =>
+            (await _host.OutboxForAsync(productId)).Where(m => m.EventType == "inventory.low_stock").ToList();
+
+        await ReserveAsync(Guid.NewGuid(), (productId, 2));
+        Assert.Empty(await WarningsAsync());   // còn 8, trên ngưỡng
+
+        await ReserveAsync(Guid.NewGuid(), (productId, 1));
+
+        var row = Assert.Single(await WarningsAsync());
+        Assert.Equal(KafkaTopics.InventoryEvents, row.Topic);
+        var low = row.ReadAs<LowStockDetectedIntegrationEvent>();
+        var sku = (await _host.StockAsync(productId)).Sku;
+        Assert.Equal((productId, sku, 7, 7), (low.ProductId, low.Sku, low.QuantityAvailable, low.ReorderLevel));
     }
 
     [Fact]
@@ -215,10 +235,7 @@ public sealed class ReserveStockTests : IClassFixture<InventoryFixture>
             catch (DbUpdateConcurrencyException) { return "xung đột version"; }
         })).ToList();
 
-        // Xem bằng kết nối khác: trong một giao dịch, pg_stat_activity giữ nguyên ảnh chụp của lần đọc đầu
-        await using var observer = new NpgsqlConnection(_host.Database.ConnectionString);
-        await observer.OpenAsync();
-        await Eventually.TrueAsync(async () => await WaitingOnLockAsync(observer) == contenders,
+        await Eventually.TrueAsync(async () => await _host.Database.WaitingOnLockAsync() == contenders,
             "cả bốn đơn cùng chờ ghi dòng tồn kho", diagnostics: _host.Problems);
         await transaction.CommitAsync();
 
@@ -231,14 +248,6 @@ public sealed class ReserveStockTests : IClassFixture<InventoryFixture>
         Assert.Equal((5, 5), (item.QuantityOnHand, item.QuantityReserved));
         Assert.Equal(1, await _host.WithDbAsync(db => db.Reservations.CountAsync(r => orders.Contains(r.OrderId))));
         Assert.Equal(1, await ReservedMovementsAsync(productId));
-    }
-
-    private static async Task<long> WaitingOnLockAsync(NpgsqlConnection connection)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-            connection);
-        return (long)(await command.ExecuteScalarAsync())!;
     }
 
     [Fact]
