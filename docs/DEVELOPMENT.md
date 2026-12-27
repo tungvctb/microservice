@@ -6,7 +6,7 @@
 |---|---|---|
 | .NET SDK | 8.0+ | Có |
 | Node.js | 20+ (dự án dùng 22) | Có |
-| Docker + Compose | v2+ | Có |
+| Docker + Compose | v2+ | Có — trên Windows không cần Docker Desktop, xem [DOCKER-WSL.md](DOCKER-WSL.md) |
 | dotnet-ef | 8.0.11 | Đã cài sẵn dạng local tool |
 
 ```bash
@@ -219,7 +219,7 @@ docker compose logs postgres | tail -30
 Kafka mất khoảng 30 giây để sẵn sàng (`start_period: 30s` trong healthcheck).
 
 ```bash
-docker compose exec kafka kafka-broker-api-versions --bootstrap-server localhost:29092
+docker compose exec kafka kafka-broker-api-versions --bootstrap-server kafka:29092
 ```
 
 ### Event không tới service nhận

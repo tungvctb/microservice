@@ -7,7 +7,11 @@ x-dotnet-common: &dotnet-common
   restart: unless-stopped
   environment: &dotnet-env
     ASPNETCORE_ENVIRONMENT: Development
-    ASPNETCORE_URLS: http://+:8080
+    # Không TLS thì Kestrel không cho HTTP/1.1 và HTTP/2 chung một cổng (client gRPC nhận
+    # HTTP_1_1_REQUIRED) → REST/health ở 8080, gRPC (HTTP/2 thuần) ở 8081.
+    Kestrel__Endpoints__Http__Url: http://+:8080
+    Kestrel__Endpoints__Grpc__Url: http://+:8081
+    Kestrel__Endpoints__Grpc__Protocols: Http2
     Kafka__BootstrapServers: kafka:29092
     Redis__ConnectionString: redis:6379
     Jwt__Issuer: ecommerce-identity
@@ -83,7 +87,8 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      # Listener PLAINTEXT chỉ bind vào hostname "kafka" (IP container), không phải localhost.
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server kafka:29092 >/dev/null 2>&1"]
       interval: 10s
       timeout: 10s
       retries: 15
@@ -117,7 +122,7 @@ services:
     <<: *dotnet-common
     build: { context: ., dockerfile: services/product/Dockerfile }
     container_name: ecom-product
-    ports: ["5101:8080"]
+    ports: ["5101:8080", "5111:8081"]   # 5111 = gRPC
     environment:
       <<: *dotnet-env
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=product_db;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
@@ -127,7 +132,7 @@ services:
     <<: *dotnet-common
     build: { context: ., dockerfile: services/inventory/Dockerfile }
     container_name: ecom-inventory
-    ports: ["5102:8080"]
+    ports: ["5102:8080", "5112:8081"]   # 5112 = gRPC
     environment:
       <<: *dotnet-env
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=inventory_db;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
@@ -141,8 +146,8 @@ services:
       <<: *dotnet-env
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=order_db;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       # gRPC nội bộ: dùng tên service của compose, không đi qua gateway.
-      GrpcClients__Product: http://product-service:8080
-      GrpcClients__Inventory: http://inventory-service:8080
+      GrpcClients__Product: http://product-service:8081
+      GrpcClients__Inventory: http://inventory-service:8081
 
   payment-service:
     <<: *dotnet-common

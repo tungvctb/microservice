@@ -32,7 +32,7 @@ if (app.Environment.IsDevelopment()) app.MapGrpcReflectionService();
 await ProductDbInitializer.InitializeAsync(app.Services,
     seed: builder.Configuration.GetValue("SeedData", true));
 
-Log.Information("product-service sẵn sàng | REST+gRPC trên cùng cổng (HTTP/2)");
+Log.Information("product-service sẵn sàng | REST (HTTP/1.1) + gRPC (HTTP/2, cổng riêng)");
 await app.RunAsync();
 
 // Cho phép integration test dựng host qua WebApplicationFactory.

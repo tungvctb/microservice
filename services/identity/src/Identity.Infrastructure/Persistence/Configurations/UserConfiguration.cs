@@ -49,6 +49,9 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
     {
         builder.ToTable("refresh_tokens");
         builder.HasKey(x => x.Id);
+        // Id do domain tự sinh (Entity.Id = Guid.NewGuid()). Không khai báo thì EF coi token mới
+        // thêm vào User đã track là dòng có sẵn → sinh UPDATE thay vì INSERT → concurrency exception.
+        builder.Property(x => x.Id).ValueGeneratedNever();
 
         builder.Property(x => x.UserId).HasColumnName("user_id");
         builder.Property(x => x.Token).HasColumnName("token").HasMaxLength(200).IsRequired();

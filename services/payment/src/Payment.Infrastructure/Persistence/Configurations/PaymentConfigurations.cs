@@ -56,6 +56,9 @@ public sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
     {
         builder.ToTable("refunds");
         builder.HasKey(x => x.Id);
+        // Id do domain tự sinh — xem RefreshTokenConfiguration bên Identity: thiếu dòng này thì
+        // refund mới thêm vào payment đã track sẽ bị sinh UPDATE thay vì INSERT.
+        builder.Property(x => x.Id).ValueGeneratedNever();
 
         builder.Property(x => x.PaymentId).HasColumnName("payment_id");
         builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(300).IsRequired();
