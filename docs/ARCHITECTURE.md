@@ -173,8 +173,11 @@ Kết quả: hoặc cả đơn hàng lẫn outbox message cùng được lưu, h
 Không có trạng thái nửa vời.
 
 `OutboxProcessor<TContext>` là `BackgroundService` chạy mỗi 5 giây, lấy 50 message chưa xử lý,
-publish lên Kafka, đánh dấu `ProcessedOnUtc`. Publish lỗi thì tăng `RetryCount`; quá 5 lần thì dừng
-và ghi `Error` để người vận hành xử lý.
+publish lên Kafka, đánh dấu `ProcessedOnUtc`. Publish lỗi thì tăng `RetryCount`, ghi `Error` và thử
+lại mãi, khoảng chờ gấp đôi sau mỗi lần (tối đa `Outbox:MaxRetryDelaySeconds`, mặc định 300 giây).
+Các message sau của cùng `AggregateId` chờ message lỗi gửi xong, nên thứ tự được giữ; aggregate khác
+vẫn gửi bình thường. Từ lần lỗi thứ `Outbox:MaxRetryCount` (mặc định 5), mỗi lần lỗi ghi log mức
+Error để người vận hành biết.
 
 ### Đánh đổi
 

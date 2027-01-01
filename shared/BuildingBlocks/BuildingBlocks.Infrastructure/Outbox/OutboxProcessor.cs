@@ -12,12 +12,15 @@ public sealed class OutboxOptions
     public const string SectionName = "Outbox";
     public int PollingIntervalSeconds { get; set; } = 5;
     public int BatchSize { get; set; } = 50;
+    /// <summary>Ngưỡng báo động: từ lần gửi lỗi thứ này, mỗi lần lỗi ghi log Error. Không giới hạn số lần thử.</summary>
     public int MaxRetryCount { get; set; } = 5;
+    /// <summary>Thời gian chờ dài nhất giữa hai lần thử một dòng gửi lỗi.</summary>
+    public int MaxRetryDelaySeconds { get; set; } = 300;
 }
 
 /// <summary>
-/// Quét bảng Outbox theo chu kỳ và publish lên Kafka. Message publish lỗi được retry
-/// tới MaxRetryCount rồi đánh dấu thất bại để con người xử lý.
+/// Quét bảng Outbox theo chu kỳ và publish lên Kafka. Message publish lỗi được thử lại mãi, giãn dần,
+/// và các message sau của cùng aggregate chờ nó gửi xong để giữ đúng thứ tự.
 /// </summary>
 public sealed class OutboxProcessor<TContext>(
     IServiceScopeFactory scopeFactory,
@@ -26,6 +29,9 @@ public sealed class OutboxProcessor<TContext>(
     where TContext : DbContext, IIntegrationDbContext
 {
     private readonly OutboxOptions _options = options.Value;
+
+    // AggregateId đang chờ thử lại -> giờ được thử. Chỉ giữ trong bộ nhớ: khởi động lại thì thử ngay.
+    private readonly Dictionary<string, DateTime> _retryAfter = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -54,8 +60,14 @@ public sealed class OutboxProcessor<TContext>(
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IEventBus>();
 
+        var now = DateTime.UtcNow;
+        foreach (var (aggregateId, retryAt) in _retryAfter)
+            if (retryAt <= now) _retryAfter.Remove(aggregateId);
+        var waiting = _retryAfter.Keys.ToList();
+
+        // Loại aggregate đang chờ trước khi lấy batch, để dòng lỗi không chiếm hết lượt của aggregate khác
         var pending = await db.OutboxMessages
-            .Where(m => m.ProcessedOnUtc == null && m.RetryCount < _options.MaxRetryCount)
+            .Where(m => m.ProcessedOnUtc == null && !waiting.Contains(m.AggregateId))
             .OrderBy(m => m.OccurredOnUtc)
             .Take(_options.BatchSize)
             .ToListAsync(ct);
@@ -64,6 +76,9 @@ public sealed class OutboxProcessor<TContext>(
 
         foreach (var message in pending)
         {
+            // Dòng trước của aggregate này vừa lỗi ở vòng này
+            if (_retryAfter.ContainsKey(message.AggregateId)) continue;
+
             try
             {
                 var headers = new Dictionary<string, string> { [KafkaProducer.EventTypeHeader] = message.EventType };
@@ -79,12 +94,24 @@ public sealed class OutboxProcessor<TContext>(
             {
                 message.RetryCount++;
                 message.Error = ex.Message;
-                logger.LogWarning(ex, "Outbox message {EventType} ({EventId}) publish lỗi lần {Retry}",
-                    message.EventType, message.EventId, message.RetryCount);
+                _retryAfter[message.AggregateId] = DateTime.UtcNow + RetryDelay(message.RetryCount);
+
+                var level = message.RetryCount >= _options.MaxRetryCount ? LogLevel.Error : LogLevel.Warning;
+                logger.Log(level, ex,
+                    "Outbox message {EventType} ({EventId}) của {AggregateId} publish lỗi lần {Retry}: {Reason}",
+                    message.EventType, message.EventId, message.AggregateId, message.RetryCount, ex.Message);
             }
         }
 
         await db.SaveChangesAsync(ct);
         logger.LogDebug("Outbox: xử lý {Count} message", pending.Count);
+    }
+
+    /// <summary>PollingIntervalSeconds × 2^(retryCount − 1), tối đa MaxRetryDelaySeconds.</summary>
+    private TimeSpan RetryDelay(int retryCount)
+    {
+        // Chặn số mũ: RetryCount tăng mãi, không để kết quả tràn
+        var seconds = _options.PollingIntervalSeconds * Math.Pow(2, Math.Clamp(retryCount - 1, 0, 30));
+        return TimeSpan.FromSeconds(Math.Min(seconds, _options.MaxRetryDelaySeconds));
     }
 }
