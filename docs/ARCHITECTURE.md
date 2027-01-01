@@ -176,7 +176,8 @@ Không có trạng thái nửa vời.
 publish lên Kafka, đánh dấu `ProcessedOnUtc`. Publish lỗi thì tăng `RetryCount`, ghi `Error` và thử
 lại mãi, khoảng chờ gấp đôi sau mỗi lần (tối đa `Outbox:MaxRetryDelaySeconds`, mặc định 300 giây).
 Các message sau của cùng `AggregateId` chờ message lỗi gửi xong, nên thứ tự được giữ; aggregate khác
-vẫn gửi bình thường. Từ lần lỗi thứ `Outbox:MaxRetryCount` (mặc định 5), mỗi lần lỗi ghi log mức
+vẫn gửi bình thường. Mỗi lần gửi chờ tối đa `Outbox:PublishTimeoutSeconds` (mặc định 10 giây), quá
+hạn thì tính là lỗi; message có thể vẫn ra sau đó và service nhận bỏ bản lặp nhờ Inbox. Từ lần lỗi thứ `Outbox:MaxRetryCount` (mặc định 5), mỗi lần lỗi ghi log mức
 Error để người vận hành biết.
 
 ### Đánh đổi

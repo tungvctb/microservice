@@ -16,6 +16,11 @@ public sealed class OutboxOptions
     public int MaxRetryCount { get; set; } = 5;
     /// <summary>Thời gian chờ dài nhất giữa hai lần thử một dòng gửi lỗi.</summary>
     public int MaxRetryDelaySeconds { get; set; } = 300;
+    /// <summary>
+    /// Thời gian chờ tối đa cho một lần gửi. Đặt ở đây chứ không ở producer, vì producer còn dùng để đẩy
+    /// event lỗi sang topic lỗi, nơi gửi hỏng là mất event.
+    /// </summary>
+    public int PublishTimeoutSeconds { get; set; } = 10;
 }
 
 /// <summary>
@@ -44,6 +49,10 @@ public sealed class OutboxProcessor<TContext>(
             try
             {
                 await PublishPendingAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
@@ -79,27 +88,37 @@ public sealed class OutboxProcessor<TContext>(
             // Dòng trước của aggregate này vừa lỗi ở vòng này
             if (_retryAfter.ContainsKey(message.AggregateId)) continue;
 
+            // Quá hạn chỉ là thôi chờ: message có thể vẫn nằm trong hàng của producer và ra sau, service nhận
+            // bỏ bản lặp nhờ Inbox. Event kế tiếp của aggregate chỉ gửi khi lần thử lại đã xong.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(_options.PublishTimeoutSeconds));
+
             try
             {
                 var headers = new Dictionary<string, string> { [KafkaProducer.EventTypeHeader] = message.EventType };
                 if (message.CorrelationId is not null)
                     headers[KafkaProducer.CorrelationHeader] = message.CorrelationId;
 
-                await bus.PublishRawAsync(message.Topic, message.AggregateId, message.Payload, headers, ct);
+                await bus.PublishRawAsync(message.Topic, message.AggregateId, message.Payload, headers, timeout.Token);
 
                 message.ProcessedOnUtc = DateTime.UtcNow;
                 message.Error = null;
             }
-            catch (Exception ex)
+            // Service đang dừng thì không tính là gửi lỗi
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
+                var reason = ex is OperationCanceledException && timeout.IsCancellationRequested
+                    ? $"quá {_options.PublishTimeoutSeconds} giây chưa gửi được"
+                    : ex.Message;
+
                 message.RetryCount++;
-                message.Error = ex.Message;
+                message.Error = reason;
                 _retryAfter[message.AggregateId] = DateTime.UtcNow + RetryDelay(message.RetryCount);
 
                 var level = message.RetryCount >= _options.MaxRetryCount ? LogLevel.Error : LogLevel.Warning;
                 logger.Log(level, ex,
                     "Outbox message {EventType} ({EventId}) của {AggregateId} publish lỗi lần {Retry}: {Reason}",
-                    message.EventType, message.EventId, message.AggregateId, message.RetryCount, ex.Message);
+                    message.EventType, message.EventId, message.AggregateId, message.RetryCount, reason);
             }
         }
 

@@ -224,6 +224,47 @@ public sealed class OrderOutboxTests
     }
 
     [Fact]
+    public async Task Gui_bi_treo_thi_het_thoi_han_tinh_la_loi_va_don_khac_van_di()
+    {
+        await using var host = await OrderTestHost.StartAsync(o =>
+        {
+            o.Settings["Outbox:PublishTimeoutSeconds"] = "1";
+            o.Settings["Outbox:MaxRetryDelaySeconds"] = "1";
+        });
+        var a = await OrderWithThreeEventsAsync(host);
+        var b = (await host.PlaceOrderAsync()).Id;
+        host.Bus.HangFor(a.ToString());
+
+        await using var processor = await host.StartBackgroundAsync<OutboxProcessor<OrderDbContext>>();
+        await UntilAsync(host, async () => await AllSentAsync(host, b)
+            && (await host.OutboxForAsync(a))[0].RetryCount >= 1, "đơn B đã gửi, đơn A đã quá hạn");
+
+        var rows = await host.OutboxForAsync(a);
+        Assert.Equal((null, "quá 1 giây chưa gửi được"), (rows[0].ProcessedOnUtc, rows[0].Error));
+        Assert.All(rows.Skip(1), m => Assert.Equal((null, 0), (m.ProcessedOnUtc, m.RetryCount)));
+        Assert.Empty(SentTypes(host, a));
+
+        host.Bus.StopFailing();
+        await UntilAsync(host, () => AllSentAsync(host, a), "đơn A gửi đủ sau khi hết treo");
+        Assert.Equal(ThreeEvents, SentTypes(host, a));
+    }
+
+    [Fact]
+    public async Task Dung_service_luc_dang_gui_thi_khong_tinh_la_gui_loi()
+    {
+        await using var host = await OrderTestHost.StartAsync(o => o.Settings["Outbox:MaxRetryCount"] = "1");
+        var a = (await host.PlaceOrderAsync()).Id;
+        host.Bus.HangFor(a.ToString());
+
+        await using (await host.StartBackgroundAsync<OutboxProcessor<OrderDbContext>>())
+            await UntilAsync(host, () => Task.FromResult(host.Bus.HungCalls(a.ToString()) > 0), "đang gửi thì treo");
+
+        var row = Assert.Single(await host.OutboxForAsync(a));
+        Assert.Equal((null, 0, null), (row.ProcessedOnUtc, row.RetryCount, row.Error));
+        Assert.DoesNotContain(host.Logs.Entries, l => l.Category.Contains("OutboxProcessor"));
+    }
+
+    [Fact]
     public async Task Moi_lan_gui_hong_thi_cho_lau_gap_doi_roi_moi_thu_lai()
     {
         await using var host = await OrderTestHost.StartAsync();

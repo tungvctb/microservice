@@ -23,6 +23,7 @@ public sealed class InMemoryEventBus : IEventBus
 
     private readonly ConcurrentQueue<PublishedMessage> _messages = new();
     private readonly ConcurrentDictionary<string, int> _keyFailures = new();
+    private readonly ConcurrentDictionary<string, int> _hangs = new();   // key -> số lần gửi đang bị treo
     private int _failuresLeft;
     private string _failureMessage = string.Empty;
 
@@ -45,8 +46,15 @@ public sealed class InMemoryEventBus : IEventBus
         _keyFailures[key] = times;
     }
 
+    /// <summary>Gửi message có key này sẽ treo tới khi token bị hủy, như khi broker không trả lời.</summary>
+    public void HangFor(string key) => _hangs[key] = 0;
+
+    /// <summary>Số lần gửi đã rơi vào treo của key này.</summary>
+    public int HungCalls(string key) => _hangs.GetValueOrDefault(key);
+
     public void StopFailing()
     {
+        _hangs.Clear();
         Volatile.Write(ref _failuresLeft, 0);
         _keyFailures.Clear();
     }
@@ -66,6 +74,12 @@ public sealed class InMemoryEventBus : IEventBus
         IDictionary<string, string>? headers = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+
+        if (_hangs.ContainsKey(key))
+        {
+            _hangs.AddOrUpdate(key, 1, (_, calls) => calls + 1);
+            return Task.Delay(Timeout.Infinite, ct);
+        }
 
         if (Volatile.Read(ref _failuresLeft) > 0 && Interlocked.Decrement(ref _failuresLeft) >= 0)
             throw new InvalidOperationException(_failureMessage);
