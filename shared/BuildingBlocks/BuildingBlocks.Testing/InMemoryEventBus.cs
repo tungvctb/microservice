@@ -22,6 +22,8 @@ public sealed class InMemoryEventBus : IEventBus
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentQueue<PublishedMessage> _messages = new();
+    private readonly ConcurrentDictionary<string, int> _keyFailures = new();
+    private readonly ConcurrentDictionary<string, int> _hangs = new();   // key -> số lần gửi đang bị treo
     private int _failuresLeft;
     private string _failureMessage = string.Empty;
 
@@ -37,7 +39,25 @@ public sealed class InMemoryEventBus : IEventBus
         Volatile.Write(ref _failuresLeft, times);
     }
 
-    public void StopFailing() => Volatile.Write(ref _failuresLeft, 0);
+    /// <summary>Như FailNext nhưng chỉ với message có key (AggregateId) này; key khác vẫn gửi được.</summary>
+    public void FailFor(string key, int times = int.MaxValue, string message = "Broker giả đang từ chối")
+    {
+        _failureMessage = message;
+        _keyFailures[key] = times;
+    }
+
+    /// <summary>Gửi message có key này sẽ treo tới khi token bị hủy, như khi broker không trả lời.</summary>
+    public void HangFor(string key) => _hangs[key] = 0;
+
+    /// <summary>Số lần gửi đã rơi vào treo của key này.</summary>
+    public int HungCalls(string key) => _hangs.GetValueOrDefault(key);
+
+    public void StopFailing()
+    {
+        _hangs.Clear();
+        Volatile.Write(ref _failuresLeft, 0);
+        _keyFailures.Clear();
+    }
 
     public Task PublishAsync<TEvent>(TEvent @event, string topic, CancellationToken ct = default)
         where TEvent : IntegrationEvent
@@ -55,8 +75,20 @@ public sealed class InMemoryEventBus : IEventBus
     {
         ct.ThrowIfCancellationRequested();
 
+        if (_hangs.ContainsKey(key))
+        {
+            _hangs.AddOrUpdate(key, 1, (_, calls) => calls + 1);
+            return Task.Delay(Timeout.Infinite, ct);
+        }
+
         if (Volatile.Read(ref _failuresLeft) > 0 && Interlocked.Decrement(ref _failuresLeft) >= 0)
             throw new InvalidOperationException(_failureMessage);
+
+        if (_keyFailures.TryGetValue(key, out var left) && left > 0)
+        {
+            _keyFailures[key] = left - 1;
+            throw new InvalidOperationException(_failureMessage);
+        }
 
         _messages.Enqueue(new PublishedMessage(topic, key, payload,
             new Dictionary<string, string>(headers ?? new Dictionary<string, string>())));

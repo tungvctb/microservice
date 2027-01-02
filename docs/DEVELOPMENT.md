@@ -252,10 +252,16 @@ Kiểm tra theo thứ tự:
 
 1. **Outbox có ghi không?**
    ```sql
-   SELECT event_type, processed_on_utc, retry_count, error
-   FROM ordering.outbox_messages ORDER BY occurred_on_utc DESC LIMIT 10;
+   SELECT "EventType", "AggregateId", "ProcessedOnUtc", "RetryCount", "Error"
+   FROM ordering.outbox_messages ORDER BY "OccurredOnUtc" DESC LIMIT 10;
    ```
-   `processed_on_utc IS NULL` + `retry_count > 0` → lỗi publish, xem cột `error`.
+   `"ProcessedOnUtc" IS NULL` + `"RetryCount" > 0` → dòng đang kẹt vì lỗi publish, xem cột `"Error"`.
+   Các dòng sau của cùng `"AggregateId"` chờ dòng này (`"RetryCount"` của chúng vẫn là 0). Hết lỗi thì
+   tự gửi, không cần làm gì; từ lần lỗi thứ 5 service ghi log mức Error. Tìm mọi dòng đang kẹt:
+   ```sql
+   SELECT * FROM ordering.outbox_messages
+   WHERE "ProcessedOnUtc" IS NULL AND "RetryCount" > 0 ORDER BY "OccurredOnUtc";
+   ```
 
 2. **Message có lên Kafka không?** Mở http://localhost:8090, xem topic tương ứng.
 
