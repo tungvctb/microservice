@@ -21,7 +21,6 @@ interface Options {
  */
 export function useNotificationHub({ enabled, onNotification }: Options) {
   const [connected, setConnected] = useState(false)
-  const [unreadCount, setUnreadCount] = useState<number | null>(null)
   const connectionRef = useRef<HubConnection | null>(null)
   const queryClient = useQueryClient()
 
@@ -50,10 +49,15 @@ export function useNotificationHub({ enabled, onNotification }: Options) {
       if (notification.metadata?.orderId) {
         void queryClient.invalidateQueries({ queryKey: ['orders'] })
         void queryClient.invalidateQueries({ queryKey: ['stocks'] })
+        void queryClient.invalidateQueries({ queryKey: ['payments'] })
       }
     })
 
-    connection.on('UnreadCountChanged', (count: number) => setUnreadCount(count))
+    // Con số server đẩy lúc có thông báo mới không tính theo vai trò, nên chỉ
+    // coi là tín hiệu để tải lại số chưa đọc từ API.
+    connection.on('UnreadCountChanged', () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
+    })
 
     connection.onreconnected(() => setConnected(true))
     connection.onreconnecting(() => setConnected(false))
@@ -72,5 +76,5 @@ export function useNotificationHub({ enabled, onNotification }: Options) {
     }
   }, [enabled, queryClient])
 
-  return { connected, unreadCount }
+  return { connected }
 }
