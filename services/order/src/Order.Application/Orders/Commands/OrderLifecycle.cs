@@ -12,7 +12,8 @@ using Order.Domain.Repositories;
 namespace Order.Application.Orders.Commands;
 
 /// <summary>Thanh toán thành công → xác nhận đơn. Gọi từ handler nghe PaymentSucceeded.</summary>
-public sealed record ConfirmOrderPaymentCommand(Guid OrderId, Guid PaymentId, string PaymentRef)
+public sealed record ConfirmOrderPaymentCommand(
+    Guid OrderId, Guid PaymentId, string PaymentRef, decimal Amount, string Currency, Guid CustomerId)
     : ICommand<OrderDto>;
 
 internal sealed class ConfirmOrderPaymentHandler(
@@ -30,6 +31,19 @@ internal sealed class ConfirmOrderPaymentHandler(
             logger.LogWarning("Tiền về cho đơn {OrderNumber} đã hủy, thanh toán {PaymentId}",
                 order.OrderNumber, command.PaymentId);
             return Result.Success(order.ToDto());
+        }
+
+        // Đơn đã xác nhận, hoàn tất thì MarkPaid tự bỏ qua, không cần kiểm nữa
+        var settled = order.Status is OrderStatus.Confirmed or OrderStatus.Completed;
+        if (!settled && (command.Amount != order.TotalAmount.Amount
+            || !string.Equals(command.Currency, order.TotalAmount.Currency, StringComparison.OrdinalIgnoreCase)
+            || command.CustomerId != order.CustomerId))
+        {
+            logger.LogError("Thanh toán không khớp đơn {OrderId}, giao dịch {PaymentId}: cần {ExpectedAmount} {ExpectedCurrency}, " +
+                "nhận {Amount} {Currency}; khách của đơn {OrderCustomerId}, khách của giao dịch {PaymentCustomerId}",
+                order.Id, command.PaymentId, order.TotalAmount.Amount, order.TotalAmount.Currency,
+                command.Amount, command.Currency, order.CustomerId, command.CustomerId);
+            return Result.Failure<OrderDto>(OrderErrors.PaymentMismatch);
         }
 
         order.MarkPaid(command.PaymentId, command.PaymentRef);

@@ -67,7 +67,7 @@ public sealed class PaymentGrpcEndpoint(IDispatcher dispatcher)
         ServerCallContext context)
     {
         var result = await dispatcher.Ask(
-            new GetPaymentByOrderQuery(Guid.Parse(request.OrderId)), context.CancellationToken);
+            new GetPaymentByOrderQuery(Guid.Parse(request.OrderId), BySystem: true), context.CancellationToken);
 
         if (result.IsFailure)
             throw new RpcException(new Status(StatusCode.NotFound, result.Error.Message));

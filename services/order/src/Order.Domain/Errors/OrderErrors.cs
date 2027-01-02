@@ -19,6 +19,9 @@ public static class OrderErrors
     public static Error InventoryUnavailable(string detail) =>
         Error.Failure("order.inventory_unavailable", $"Không kết nối được dịch vụ kho: {detail}");
 
+    public static readonly Error PaymentMismatch =
+        Error.Conflict("order.payment_mismatch", "Giao dịch thanh toán không khớp với đơn hàng.");
+
     public static readonly Error Forbidden =
         Error.Forbidden("order.forbidden", "Bạn không có quyền truy cập đơn hàng này.");
 }

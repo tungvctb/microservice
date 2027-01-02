@@ -3,6 +3,7 @@ using BuildingBlocks.Application.Messaging;
 using BuildingBlocks.Contracts.IntegrationEvents;
 using Microsoft.Extensions.Logging;
 using Order.Application.Orders.Commands;
+using Order.Domain.Errors;
 
 namespace Order.Application.EventHandlers;
 
@@ -13,9 +14,11 @@ public sealed class PaymentSucceededHandler(IDispatcher dispatcher, ILogger<Paym
     public async Task HandleAsync(PaymentSucceededIntegrationEvent @event, CancellationToken ct)
     {
         var result = await dispatcher.Send(new ConfirmOrderPaymentCommand(
-            @event.OrderId, @event.PaymentId, @event.TransactionRef), ct);
+            @event.OrderId, @event.PaymentId, @event.TransactionRef,
+            @event.Amount, @event.Currency, @event.CustomerId), ct);
 
-        if (result.IsFailure)
+        // Không khớp thì lệnh đã ghi log đủ chi tiết; event vẫn coi là xử lý xong
+        if (result.IsFailure && result.Error != OrderErrors.PaymentMismatch)
             logger.LogError("Xác nhận đơn {OrderId} sau thanh toán thất bại: {Error}",
                 @event.OrderId, result.Error.Message);
     }
