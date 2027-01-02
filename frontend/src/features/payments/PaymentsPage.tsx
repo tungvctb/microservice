@@ -162,8 +162,10 @@ export function PaymentsPage() {
           {row.status === 'Authorized' && (
             <button
               onClick={() => capture.mutate(row.id)}
+              // Đang gửi thì khóa, để bấm đúp không ra hai kết quả trái nhau.
+              disabled={capture.isPending}
               title="Thu tiền"
-              className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-emerald-600"
+              className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <HandCoins className="h-4 w-4" />
             </button>

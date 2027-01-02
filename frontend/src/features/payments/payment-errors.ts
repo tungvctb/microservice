@@ -2,6 +2,9 @@ import { ApiException } from '@/lib/api-client'
 
 const unknownResult = 'Chưa rõ kết quả, xem lại trạng thái trước khi bấm lần nữa.'
 
+// Lệnh đã được xử lý rồi (kể cả do trình duyệt tự gửi lại): không được ghi là không làm được.
+const alreadyHandled = ['concurrency.conflict', 'payment.refund_closed', 'payment.refund_processing']
+
 type ActionError = { title: string; message?: string; stale: boolean }
 
 // Hết giờ, mất mạng, cổng vào không chuyển được trả lời: lệnh có thể vẫn đã chạy.
@@ -20,6 +23,7 @@ export function describeRefundError(error: unknown): ActionError {
 export function describeActionError(error: unknown, declinedTitle = 'Hoàn tiền thất bại'): ActionError {
   if (!(error instanceof ApiException)) return { title: 'Không thực hiện được', stale: false }
   if (isUnknownResult(error)) return { title: unknownResult, stale: true }
+  if (alreadyHandled.includes(error.code)) return { title: error.message, stale: true }
   return {
     title: error.code === 'payment.gateway_declined' ? declinedTitle : 'Không thực hiện được',
     message: error.message,
