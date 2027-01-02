@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -31,11 +31,13 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 export function RegisterPage() {
-  const { register: registerUser, isAuthenticated, loading } = useAuth()
+  const { register: registerUser, abandonSignIn, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema) })
+
+  useEffect(() => abandonSignIn, [abandonSignIn])
 
   if (!loading && isAuthenticated) return <Navigate to="/" replace />
 

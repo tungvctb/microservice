@@ -57,6 +57,7 @@ export const paymentStatusTone: Record<string, Tone> = {
   Failed: 'red',
   Refunded: 'violet',
   PartiallyRefunded: 'amber',
+  Cancelled: 'gray',
 }
 
 export const paymentStatusLabel: Record<string, string> = {
@@ -66,4 +67,24 @@ export const paymentStatusLabel: Record<string, string> = {
   Failed: 'Thất bại',
   Refunded: 'Đã hoàn tiền',
   PartiallyRefunded: 'Hoàn một phần',
+  Cancelled: 'Đã hủy',
+}
+
+// `Unconfirmed` là khoản `Processing` đã có lý do: cổng chưa cho biết kết quả.
+export const refundStatusTone: Record<string, Tone> = {
+  Due: 'amber',
+  Processing: 'blue',
+  Unconfirmed: 'amber',
+  Declined: 'red',
+  Succeeded: 'green',
+  NotCollected: 'gray',
+}
+
+export const refundStatusLabel: Record<string, string> = {
+  Due: 'Cần hoàn',
+  Processing: 'Đang hoàn',
+  Unconfirmed: 'Chưa rõ kết quả',
+  Declined: 'Bị từ chối',
+  Succeeded: 'Đã hoàn',
+  NotCollected: 'Đóng, chưa thu',
 }

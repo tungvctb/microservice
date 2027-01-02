@@ -47,7 +47,49 @@ export const http: AxiosInstance = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+// --- Phiên trong tab này ------------------------------------------------
+// Số đếm tăng mỗi lần kết thúc phiên. Yêu cầu nào bắt đầu ở phiên trước thì bỏ kết quả,
+// để việc làm dở của người trước không đụng tới người đăng nhập sau.
+type SessionConfig = AxiosRequestConfig & { _session?: number; _retried?: boolean; _refreshUsed?: string | null }
+
+let sessionId = 0
+let refreshPromise: Promise<string> | null = null
+let loggingOut = false
+
+export const apiSession = {
+  get current() {
+    return sessionId
+  },
+  /** Người dùng tự đăng xuất: từ đây đến hết phiên không tự chuyển trang kèm redirect. */
+  beginLogout() {
+    loggingOut = true
+  },
+  /** Bỏ kết quả của mọi việc đang chờ; token trong máy giữ nguyên. */
+  abandonPending() {
+    sessionId += 1
+    loggingOut = false
+    refreshPromise = null
+  },
+  /** Kết thúc phiên phía client: bỏ token và mọi việc đang chờ của phiên cũ. */
+  end() {
+    this.abandonPending()
+    tokenStore.clear()
+  },
+}
+
+const staleSession = () => new ApiException('auth.session_changed', 'Phiên đăng nhập đã thay đổi.')
+
+// Đăng nhập, đăng ký là yêu cầu mở phiên mới: không xét số đếm, 401 là sai thông tin.
+const opensSession = (url?: string) => url === '/auth/login' || url === '/auth/register'
+
+// Refresh token trong máy đã khác cái đã dùng thì tab khác vừa đổi phiên: không đụng vào.
+const sameRefreshToken = (used: string | null | undefined) => tokenStore.refresh === used
+
+http.interceptors.request.use((config: InternalAxiosRequestConfig & SessionConfig) => {
+  // Yêu cầu gửi lại giữ số ban đầu; phiên đã đổi thì không gửi nữa.
+  config._session ??= sessionId
+  if (!opensSession(config.url) && config._session !== sessionId) throw staleSession()
+
   const token = tokenStore.access
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
@@ -56,65 +98,94 @@ http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // --- Tự làm mới access token khi gặp 401 ---------------------------------
 // Nhiều request 401 cùng lúc chỉ kích hoạt ĐÚNG MỘT lần gọi /auth/refresh;
 // các request còn lại xếp hàng chờ token mới rồi phát lại.
-let refreshPromise: Promise<string> | null = null
-
 const onUnauthorized = () => {
+  if (loggingOut) return // logout() đang chạy, sẽ tự kết thúc phiên và về /login trơn
   tokenStore.clear()
   if (!location.pathname.startsWith('/login')) {
-    location.href = `/login?redirect=${encodeURIComponent(location.pathname)}`
+    location.href = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
   }
 }
 
 async function refreshAccessToken(): Promise<string> {
+  const session = sessionId
   const refreshToken = tokenStore.refresh
-  if (!refreshToken) throw new ApiException('auth.no_refresh_token', 'Phiên đăng nhập đã hết hạn.')
 
-  const { data } = await axios.post<ApiResponse<AuthResult>>(
-    `${BASE_URL}/auth/refresh`,
-    { refreshToken },
-    { headers: { 'Content-Type': 'application/json' } },
-  )
+  try {
+    if (!refreshToken) throw new ApiException('auth.no_refresh_token', 'Phiên đăng nhập đã hết hạn.')
 
-  if (!data.success || !data.data) {
-    throw new ApiException(data.error?.code ?? 'auth.refresh_failed', 'Không làm mới được phiên.')
+    const { data } = await axios.post<ApiResponse<AuthResult>>(
+      `${BASE_URL}/auth/refresh`,
+      { refreshToken },
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+
+    if (!data.success || !data.data) {
+      throw new ApiException(data.error?.code ?? 'auth.refresh_failed', 'Không làm mới được phiên.')
+    }
+
+    if (!sameRefreshToken(refreshToken)) throw staleSession()
+
+    // Máy còn đúng token đã gửi thì vẫn lưu token mới: máy chủ đã bỏ token cũ.
+    tokenStore.save(data.data)
+    if (session !== sessionId) throw staleSession()
+    return data.data.accessToken
+  } catch (error) {
+    // Máy không còn refresh token thì không có gì để giữ lại: vẫn đưa về trang đăng nhập.
+    const ownsTokens = !tokenStore.refresh || sameRefreshToken(refreshToken)
+    if (session === sessionId && ownsTokens) onUnauthorized()
+    throw error
   }
+}
 
-  tokenStore.save(data.data)
-  return data.data.accessToken
+function toApiException(error: AxiosError<ApiResponse<unknown>>) {
+  const payload = error.response?.data
+  return new ApiException(
+    payload?.error?.code ?? 'network.error',
+    payload?.error?.message ?? error.message ?? 'Không kết nối được máy chủ.',
+    payload?.error?.details,
+    error.response?.status,
+  )
 }
 
 http.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const config = response.config as SessionConfig
+    if (!opensSession(config.url) && config._session !== sessionId) throw staleSession()
+    return response
+  },
   async (error: AxiosError<ApiResponse<unknown>>) => {
-    const original = error.config as (AxiosRequestConfig & { _retried?: boolean }) | undefined
+    // Lỗi ném từ interceptor gửi đi (phiên đã đổi) thì giữ nguyên.
+    if (error instanceof ApiException) throw error
+
+    const original = error.config as SessionConfig | undefined
     const status = error.response?.status
 
-    const isRefreshCall = original?.url?.includes('/auth/refresh')
+    if (!original || opensSession(original.url)) throw toApiException(error)
+    if (original._session !== sessionId) throw staleSession()
 
-    if (status === 401 && original && !original._retried && !isRefreshCall && tokenStore.refresh) {
+    if (status === 401 && !original._retried && tokenStore.refresh) {
       original._retried = true
-      try {
-        refreshPromise ??= refreshAccessToken().finally(() => {
-          refreshPromise = null
+      const pending = (refreshPromise ??= (() => {
+        const promise: Promise<string> = refreshAccessToken().finally(() => {
+          if (refreshPromise === promise) refreshPromise = null
         })
-        const token = await refreshPromise
+        return promise
+      })())
 
-        original.headers = { ...original.headers, Authorization: `Bearer ${token}` }
-        return http.request(original)
-      } catch {
-        onUnauthorized()
-      }
+      // Làm mới lỗi thì refreshAccessToken đã tự quyết có đăng xuất hay không.
+      const token = await pending.catch(() => {
+        throw original._session === sessionId ? toApiException(error) : staleSession()
+      })
+
+      original._refreshUsed = tokenStore.refresh
+      original.headers = { ...original.headers, Authorization: `Bearer ${token}` }
+      return http.request(original)
     }
 
-    if (status === 401) onUnauthorized()
+    const replacedElsewhere = original._retried && !!tokenStore.refresh && !sameRefreshToken(original._refreshUsed)
+    if (status === 401 && !replacedElsewhere) onUnauthorized()
 
-    const payload = error.response?.data
-    throw new ApiException(
-      payload?.error?.code ?? 'network.error',
-      payload?.error?.message ?? error.message ?? 'Không kết nối được máy chủ.',
-      payload?.error?.details,
-      status,
-    )
+    throw toApiException(error)
   },
 )
 

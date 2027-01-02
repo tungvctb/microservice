@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -23,12 +23,14 @@ const demoAccounts = [
 ]
 
 export function LoginPage() {
-  const { login, isAuthenticated, loading } = useAuth()
+  const { login, abandonSignIn, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } })
+
+  useEffect(() => abandonSignIn, [abandonSignIn])
 
   if (!loading && isAuthenticated) return <Navigate to={params.get('redirect') ?? '/'} replace />
 
