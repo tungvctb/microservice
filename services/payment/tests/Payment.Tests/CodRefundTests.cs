@@ -8,7 +8,7 @@ using static Payment.Tests.PaymentTestHost;
 
 namespace Payment.Tests;
 
-/// <summary>Đóng khoản cần hoàn của đơn COD (US-05). Không lần nào được gọi cổng cho khoản "cần hoàn".</summary>
+/// <summary>Đóng khoản cần hoàn của đơn COD. Không lần nào được gọi cổng cho khoản "cần hoàn".</summary>
 public sealed class CodRefundTests : IClassFixture<PaymentFixture>
 {
     private readonly ServiceTestHost<PaymentDbContext> _host;

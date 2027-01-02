@@ -9,7 +9,7 @@ using static Payment.Tests.PaymentTestHost;
 
 namespace Payment.Tests;
 
-/// <summary>Duyệt khoản cần hoàn và thử lại (US-02, US-08).</summary>
+/// <summary>Duyệt khoản cần hoàn và thử lại.</summary>
 public sealed class ApproveRefundTests : IClassFixture<PaymentFixture>
 {
     private readonly ServiceTestHost<PaymentDbContext> _host;

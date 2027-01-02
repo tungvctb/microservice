@@ -11,7 +11,7 @@ using static Payment.Tests.PaymentTestHost;
 
 namespace Payment.Tests;
 
-/// <summary>Hủy đơn và thu tiền tới theo mọi thứ tự (US-01, US-04, US-07).</summary>
+/// <summary>Hủy đơn và thu tiền tới theo mọi thứ tự.</summary>
 public sealed class CancelAndCaptureTests : IClassFixture<PaymentFixture>
 {
     private readonly ServiceTestHost<PaymentDbContext> _host;

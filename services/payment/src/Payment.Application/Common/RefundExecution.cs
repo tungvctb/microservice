@@ -27,35 +27,46 @@ public sealed class RefundExecution(
         var key = refund.IdempotencyKey!;
         var answer = await CallGatewayAsync(payment.TransactionRef!, refund.Amount.Amount, key);
 
-        var (saved, applied) = await fresh.RunAsync(async services =>
+        PaymentTransaction saved;
+        bool applied;
+        try
         {
-            // Đọc giao dịch TRƯỚC, dấu hủy SAU: đọc ngược lại mà việc hủy chen vào giữa thì cầm phiên bản mới
-            // của dòng, lưu "bị từ chối" không gặp ghi trùng và mất khoản cần hoàn
-            var current = (await services.GetRequiredService<IPaymentRepository>()
-                .GetByIdAsync(payment.Id, CancellationToken.None))!;
-            var target = current.Refunds.Single(r => r.Id == refund.Id);
-
-            // Lần gọi khác đã ghi kết quả, hoặc khóa đã đổi: không cộng tiền hai lần
-            if (target.Status != RefundStatus.Processing || target.IdempotencyKey != key) return (current, false);
-
-            if (answer is null)
+            (saved, applied) = await fresh.RunAsync(async services =>
             {
-                current.MarkRefundUnconfirmed(target);
-            }
-            else if (answer.Success)
-            {
-                current.CompleteRefund(target, answer.TransactionRef, clock.UtcNow);
-            }
-            else
-            {
-                var marker = await services.GetRequiredService<ICancelledOrderRepository>()
-                    .FindAsync(current.OrderId, CancellationToken.None);
-                current.DeclineRefund(target, DeclineReason(answer), marker?.OrderNumber);
-            }
+                // Đọc giao dịch TRƯỚC, dấu hủy SAU: đọc ngược lại mà việc hủy chen vào giữa thì cầm phiên bản mới
+                // của dòng, lưu "bị từ chối" không gặp ghi trùng và mất khoản cần hoàn
+                var current = (await services.GetRequiredService<IPaymentRepository>()
+                    .GetByIdAsync(payment.Id, CancellationToken.None))!;
+                var target = current.Refunds.Single(r => r.Id == refund.Id);
 
-            await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None);
-            return (current, true);
-        });
+                // Lần gọi khác đã ghi kết quả, hoặc khóa đã đổi: không cộng tiền hai lần
+                if (target.Status != RefundStatus.Processing || target.IdempotencyKey != key) return (current, false);
+
+                if (answer is null)
+                {
+                    current.MarkRefundUnconfirmed(target);
+                }
+                else if (answer.Success)
+                {
+                    current.CompleteRefund(target, answer.TransactionRef, clock.UtcNow);
+                }
+                else
+                {
+                    var marker = await services.GetRequiredService<ICancelledOrderRepository>()
+                        .FindAsync(current.OrderId, CancellationToken.None);
+                    current.DeclineRefund(target, DeclineReason(answer), marker?.OrderNumber);
+                }
+
+                await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None);
+                return (current, true);
+            });
+        }
+        catch (Exception ex)
+        {
+            // Cổng đã được gọi mà không lưu được kết quả: khoản còn "đang hoàn", thử lại sau 5 phút bằng khóa cũ
+            logger.LogError(ex, "Không lưu được kết quả hoàn tiền của khoản {RefundId}, khóa {Key}", refund.Id, key);
+            return Result.Failure<PaymentDto>(PaymentErrors.RefundUnconfirmed);
+        }
 
         if (applied && answer is null) return Result.Failure<PaymentDto>(PaymentErrors.RefundUnconfirmed);
         if (applied && !answer!.Success)

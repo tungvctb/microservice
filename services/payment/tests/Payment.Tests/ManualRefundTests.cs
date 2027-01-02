@@ -10,7 +10,7 @@ using static Payment.Tests.PaymentTestHost;
 
 namespace Payment.Tests;
 
-/// <summary>Hoàn tay (US-03), gồm đơn bị hủy trong lúc đang hoàn.</summary>
+/// <summary>Hoàn tay, gồm đơn bị hủy trong lúc đang hoàn.</summary>
 public sealed class ManualRefundTests : IClassFixture<PaymentFixture>
 {
     private readonly ServiceTestHost<PaymentDbContext> _host;
