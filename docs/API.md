@@ -47,6 +47,8 @@ Body hay query không đọc được (JSON hỏng, sai kiểu, thiếu trườn
 `validation.failed`, câu "Dữ liệu gửi lên không hợp lệ." và `details` là tên các trường sai (không có khi
 không xác định được trường).
 
+Trường enum trong body chỉ nhận đúng một tên (không phân biệt hoa thường); không nhận số hay chuỗi gộp.
+
 ## Xác thực
 
 ```

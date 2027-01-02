@@ -52,7 +52,7 @@ public static class ServiceDefaults
             .AddJsonOptions(o =>
             {
                 o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-                o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                o.JsonSerializerOptions.Converters.Add(new StrictEnumConverter());
             })
             // Body hay query không đọc được cũng trả envelope chung, không phải ProblemDetails của ASP.NET
             .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = InvalidInput);
@@ -116,7 +116,7 @@ public static class ServiceDefaults
             .Where(entry => entry.Value!.Errors.Count > 0 && !bodyParameters.Contains(entry.Key))
             .Select(entry => entry.Key.StartsWith('$') ? entry.Key.TrimStart('$').TrimStart('.') : entry.Key)
             .Where(field => field.Length > 0)
-            .Select(JsonNamingPolicy.CamelCase.ConvertName)
+            .Select(CamelCasePath)
             .Distinct()
             .ToArray();
 
@@ -126,6 +126,10 @@ public static class ServiceDefaults
 
         return new BadRequestObjectResult(ApiResponse<object>.Fail(error, correlationId));
     }
+
+    /// <summary>"ShippingAddress.RecipientName" thành "shippingAddress.recipientName": hạ chữ đầu từng đoạn.</summary>
+    private static string CamelCasePath(string path) =>
+        string.Join('.', path.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName));
 
     public static WebApplicationBuilder AddJwtAuthentication(this WebApplicationBuilder builder)
     {

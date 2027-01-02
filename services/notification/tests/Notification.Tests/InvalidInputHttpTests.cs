@@ -19,6 +19,19 @@ public sealed class InvalidInputHttpTests
         HttpAssert.InvalidInput(await web.PostAsync("/api/notifications", body), field);
     }
 
+    [Theory]
+    [InlineData("\"Info,Warning\"")]
+    [InlineData("1")]
+    [InlineData("\"1\"")]
+    public async Task Enum_chi_nhan_dung_mot_ten(string severity)
+    {
+        await using var web = await TestWebHost.StartAsync(typeof(NotificationsController).Assembly);
+
+        HttpAssert.InvalidInput(
+            await web.PostAsync("/api/notifications", $$"""{"title":"a","body":"b","severity":{{severity}}}"""),
+            "severity");
+    }
+
     [Fact]
     public async Task Thieu_truong_bat_buoc_thi_neu_ten_truong()
     {

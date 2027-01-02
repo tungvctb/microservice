@@ -57,6 +57,38 @@ public sealed class CloseCodHttpTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("\"ReturnedToCustomer,NotCollected\"")]
+    [InlineData("\"NotCollected,NotCollected\"")]
+    [InlineData("\" NotCollected\"")]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("99")]
+    [InlineData("\"1\"")]
+    public async Task Chi_nhan_dung_mot_ten_khong_nhan_chuoi_gop_hay_so(string outcome)
+    {
+        var (_, paymentId, refundId) = await _host.CancelledPaidAsync(PaymentMethod.Cod);
+
+        var answer = await _web.PostAsync(CloseUrl(paymentId, refundId), $$"""{"outcome":{{outcome}},"note":"x"}""");
+
+        HttpAssert.InvalidInput(answer, "outcome");
+        Assert.Equal(RefundStatus.Due, (await _host.RefundRowAsync(refundId)).Status);
+    }
+
+    [Fact]
+    public async Task Doc_ra_van_la_chu()
+    {
+        var (_, paymentId, _) = await _host.CancelledPaidAsync(PaymentMethod.Cod);
+
+        var answer = await _web.GetAsync($"/api/payments/{paymentId}");
+
+        var data = answer.Body.GetProperty("data");
+        Assert.Equal(("Cod", "Captured", "Due", "OrderCancelled"),
+            (data.GetProperty("method").GetString(), data.GetProperty("status").GetString(),
+                data.GetProperty("refunds")[0].GetProperty("status").GetString(),
+                data.GetProperty("refunds")[0].GetProperty("source").GetString()));
+    }
+
+    [Theory]
     [InlineData("{")]
     [InlineData("khong phai json")]
     [InlineData("")]
