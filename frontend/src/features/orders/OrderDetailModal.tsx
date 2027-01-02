@@ -32,6 +32,10 @@ function currentStep(status: string): number {
   }
 }
 
+function isDenied(error: unknown): boolean {
+  return error instanceof ApiException && (error.status === 403 || error.status === 404)
+}
+
 export function OrderDetailModal({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
   // Cache không bị xóa khi đăng xuất: khóa theo người dùng để người sau không thấy đơn của người trước.
   const userId = useAuth().user?.id
@@ -41,6 +45,8 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
     queryFn: () => orderApi.getById(orderId!),
     enabled: orderId !== null,
     refetchInterval: (query) => {
+      // Bị từ chối hay không còn đơn thì hỏi lại cũng vậy.
+      if (isDenied(query.state.error)) return false
       // Còn đang chạy saga thì tiếp tục poll; xong rồi thì dừng.
       const status = query.state.data?.status
       return status && ['Pending', 'StockReserved', 'AwaitingPayment'].includes(status) ? 3000 : false
@@ -48,8 +54,7 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
   })
 
   // Bị từ chối hay không còn đơn thì bỏ cả dữ liệu đã lưu; lỗi mạng lúc poll thì vẫn giữ.
-  const status = orderQuery.error instanceof ApiException ? orderQuery.error.status : undefined
-  const denied = status === 403 || status === 404
+  const denied = isDenied(orderQuery.error)
   const order = denied ? undefined : orderQuery.data
 
   const paymentQuery = useQuery({
@@ -207,9 +212,13 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
                       <p className="pt-1 text-xs text-rose-600">{paymentQuery.data.failureReason}</p>
                     )}
                   </>
-                ) : (
+                ) : paymentQuery.isLoading ? (
+                  <p className="text-xs text-slate-400">Đang tải...</p>
+                ) : paymentQuery.error instanceof ApiException && paymentQuery.error.status === 404 ? (
                   <p className="text-xs text-slate-400">Chưa có giao dịch thanh toán.</p>
-                )}
+                ) : paymentQuery.error ? (
+                  <p className="text-xs text-rose-600">{paymentQuery.error.message}</p>
+                ) : null}
               </div>
             </section>
           </div>
