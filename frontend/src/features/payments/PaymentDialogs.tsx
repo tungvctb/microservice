@@ -68,7 +68,7 @@ export function ManualRefundDialog({ payment, onClose }: { payment: Payment; onC
           label="Lý do"
           placeholder="Khách trả hàng, giao sai sản phẩm..."
           maxLength={300}
-          {...form.register('reason', { required: true })}
+          {...form.register('reason', { validate: (value) => value.trim() !== '' })}
         />
       </form>
     </Modal>

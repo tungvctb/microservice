@@ -228,7 +228,7 @@ export function PaymentsPage() {
               columns={columns}
               rows={paymentsQuery.data?.items ?? []}
               rowKey={(row) => row.id}
-              loading={paymentsQuery.isLoading}
+              loading={paymentsQuery.isPending}
               emptyMessage="Chưa có giao dịch thanh toán nào."
             />
 
