@@ -24,13 +24,15 @@ public sealed class PaymentTransaction : AggregateRoot
     public string? TransactionRef { get; private set; }
     public string? FailureReason { get; private set; }
     public decimal RefundedAmount { get; private set; }
+    /// <summary>Mã đơn cho người đọc; chỉ có ở giao dịch tạo từ event đặt hàng.</summary>
+    public string? OrderNumber { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
 
     public IReadOnlyCollection<Refund> Refunds => _refunds.AsReadOnly();
     public decimal RefundableAmount => Amount.Amount - RefundedAmount;
 
     public static PaymentTransaction Create(Guid orderId, Guid customerId, decimal amount,
-        string currency, PaymentMethod method, string idempotencyKey)
+        string currency, PaymentMethod method, string idempotencyKey, string? orderNumber = null)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             throw new DomainException("payment.missing_idempotency_key", "Thiếu idempotency key.");
@@ -41,7 +43,8 @@ public sealed class PaymentTransaction : AggregateRoot
             CustomerId = customerId,
             Amount = Money.Of(amount, currency),
             Method = method,
-            IdempotencyKey = idempotencyKey
+            IdempotencyKey = idempotencyKey,
+            OrderNumber = orderNumber
         };
     }
 
@@ -111,22 +114,4 @@ public sealed class PaymentTransaction : AggregateRoot
             throw new DomainException("payment.invalid_state",
                 $"Giao dịch đang ở {Status}, cần {expected}.");
     }
-}
-
-public sealed class Refund : Entity
-{
-    private Refund() { }
-
-    public Guid PaymentId { get; private set; }
-    public Money Amount { get; private set; } = Money.Zero();
-    public string Reason { get; private set; } = string.Empty;
-    public string? TransactionRef { get; private set; }
-
-    internal static Refund Create(Guid paymentId, decimal amount, string currency, string reason) => new()
-    {
-        PaymentId = paymentId,
-        Amount = Money.Of(amount, currency),
-        Reason = reason,
-        TransactionRef = $"RFD-{Guid.NewGuid():N}"[..20]
-    };
 }
