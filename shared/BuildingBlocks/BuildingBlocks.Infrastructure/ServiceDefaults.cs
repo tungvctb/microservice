@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -259,6 +260,7 @@ public static class ServiceDefaults
         builder.Services.AddScoped<OutboxDomainEventInterceptor>();
         builder.Services.AddScoped<Persistence.DomainEventDispatchInterceptor>();
         builder.Services.AddSingleton<Persistence.AuditInterceptor>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddHostedService<OutboxProcessor<TContext>>();
         return builder;
     }
