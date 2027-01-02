@@ -53,7 +53,7 @@ export function useNotificationHub({ enabled, onNotification }: Options) {
       }
     })
 
-    // Con số được đẩy tính ở server mà không biết vai trò người nhận, nên chỉ
+    // Con số server đẩy lúc có thông báo mới không tính theo vai trò, nên chỉ
     // coi là tín hiệu để tải lại số chưa đọc từ API.
     connection.on('UnreadCountChanged', () => {
       void queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
