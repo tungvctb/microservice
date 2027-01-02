@@ -10,6 +10,9 @@ public static class PaymentErrors
     public static Error NotFoundForOrder(Guid orderId) =>
         Error.NotFound("payment.not_found_for_order", $"Đơn hàng {orderId} chưa có giao dịch thanh toán.");
 
+    public static readonly Error Forbidden =
+        Error.Forbidden("payment.forbidden", "Bạn không có quyền xem giao dịch này.");
+
     public static readonly Error OrderCancelled =
         Error.Conflict("payment.order_cancelled", "Đơn đã hủy nên không thu tiền được.");
 

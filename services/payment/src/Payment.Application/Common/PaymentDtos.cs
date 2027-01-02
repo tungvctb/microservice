@@ -31,7 +31,7 @@ public sealed class PaymentDtoFactory(
     public async Task<IReadOnlyList<PaymentDto>> CreateManyAsync(IReadOnlyList<PaymentTransaction> payments,
         CancellationToken ct)
     {
-        var staff = currentUser.Roles.Any(r => r is "Admin" or "Manager");
+        var staff = currentUser.IsStaff();
 
         // Giao dịch không có mã đơn (tạo tay, hoặc từ bản cũ) thì lấy ở dấu đơn hủy
         var missing = staff

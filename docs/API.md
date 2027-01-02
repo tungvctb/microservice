@@ -177,9 +177,9 @@ Pending → AwaitingPayment → Confirmed → Shipped → Completed
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| GET | `/api/payments` | Đăng nhập | Query: `orderId`, `customerId`, `status`, `method`, `needsRefund`, phân trang |
-| GET | `/api/payments/{id}` | Đăng nhập | Chi tiết + lịch sử hoàn tiền |
-| GET | `/api/payments/order/{orderId}` | Đăng nhập | Giao dịch của 1 đơn |
+| GET | `/api/payments` | Đăng nhập | Query: `orderId`, `customerId`, `status`, `method`, `needsRefund`, phân trang. Khách chỉ nhận giao dịch của mình, `customerId` gửi lên bị bỏ qua |
+| GET | `/api/payments/{id}` | Chủ giao dịch, Admin, Manager | Chi tiết + lịch sử hoàn tiền. Người khác: 403 `payment.forbidden` |
+| GET | `/api/payments/order/{orderId}` | Chủ giao dịch, Admin, Manager | Giao dịch của 1 đơn. Người khác, hoặc đơn chưa có giao dịch: 403 `payment.forbidden` (Admin, Manager nhận 404) |
 | POST | `/api/payments` | Admin, Manager | Tạo thủ công (luồng chính là tự động qua Kafka). Số tiền, loại tiền hoặc khách không khớp đơn thì đơn không được xác nhận |
 | POST | `/api/payments/{id}/capture` | Admin, Manager | Thu tiền giao dịch đang `Authorized` (COD) |
 | POST | `/api/payments/{id}/refund` | Admin, Manager | Hoàn tay (một phần hoặc toàn bộ). Body: `amount`, `reason`, `expectedRefundedAmount` (cho trống) |
