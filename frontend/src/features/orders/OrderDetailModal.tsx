@@ -214,7 +214,8 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
                   </>
                 ) : paymentQuery.isLoading ? (
                   <p className="text-xs text-slate-400">Đang tải...</p>
-                ) : paymentQuery.error instanceof ApiException && paymentQuery.error.status === 404 ? (
+                ) : isDenied(paymentQuery.error) ? (
+                  // Khách xem đơn chưa có giao dịch thì API trả 403 thay cho 404.
                   <p className="text-xs text-slate-400">Chưa có giao dịch thanh toán.</p>
                 ) : paymentQuery.error ? (
                   <p className="text-xs text-rose-600">{paymentQuery.error.message}</p>
