@@ -36,7 +36,7 @@ public sealed class PaymentsController : ApiControllerBase
     /// Endpoint này để thử nghiệm và cho nghiệp vụ thu tiền ngoài luồng.
     /// </summary>
     [HttpPost]
-    [Authorize]
+    [Authorize(Roles = "Admin,Manager")]
     [ProducesResponseType(typeof(ApiResponse<PaymentDto>), StatusCodes.Status201Created)]
     public async Task<IActionResult> Process([FromBody] ProcessPaymentCommand command, CancellationToken ct)
     {

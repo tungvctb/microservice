@@ -85,17 +85,21 @@ public sealed class PaymentViewTests : IAsyncLifetime
         _host.SignInAsStaff();
         await _host.RefundAsync(manual.Id, 100_000m);
 
-        async Task<Dictionary<Guid, Application.Common.PaymentDto>> ReadAsync()
+        async Task<Dictionary<Guid, Application.Common.PaymentDto>> ReadAsync(
+            Dictionary<Guid, Application.Common.PaymentDto>? asOwner = null)
         {
             var result = new Dictionary<Guid, Application.Common.PaymentDto>();
             foreach (var id in new[] { cod.PaymentId, declined.PaymentId, codDue.PaymentId, manual.Id })
+            {
+                if (asOwner is not null) _host.CurrentUser.UserId = asOwner[id].CustomerId;
                 result[id] = (await _host.AskAsync(new GetPaymentByIdQuery(id))).Value;
+            }
             return result;
         }
 
         var asManager = await ReadAsync();
         _host.CurrentUser.Reset();   // khách
-        var asCustomer = await ReadAsync();
+        var asCustomer = await ReadAsync(asOwner: asManager);
 
         Assert.All(asCustomer.Values, p =>
         {
