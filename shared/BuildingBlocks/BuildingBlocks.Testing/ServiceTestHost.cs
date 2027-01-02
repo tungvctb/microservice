@@ -16,7 +16,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace BuildingBlocks.Testing;
@@ -219,8 +218,7 @@ public sealed class ServiceTestHost<TContext> : IAsyncDisposable
     /// </summary>
     public async Task RunOutboxProcessorAsync(Func<TContext, Task<bool>>? until = null, TimeSpan? timeout = null)
     {
-        var maxRetry = Services.GetRequiredService<IOptions<OutboxOptions>>().Value.MaxRetryCount;
-        until ??= async db => !await db.OutboxMessages.AnyAsync(m => m.ProcessedOnUtc == null && m.RetryCount < maxRetry);
+        until ??= async db => !await db.OutboxMessages.AnyAsync(m => m.ProcessedOnUtc == null);
 
         await using var processor = await StartBackgroundAsync<OutboxProcessor<TContext>>();
         await Eventually.TrueAsync(() => WithDbAsync(until), "OutboxProcessor xử lý xong outbox", timeout, Problems);

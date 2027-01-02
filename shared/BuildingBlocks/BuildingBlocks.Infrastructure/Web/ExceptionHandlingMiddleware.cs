@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BuildingBlocks.Core.Exceptions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -38,8 +39,14 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         DomainException e => (StatusCodes.Status400BadRequest, new ApiError(e.Code, e.Message)),
         UnauthorizedAccessException => (StatusCodes.Status401Unauthorized,
             new ApiError("auth.unauthorized", "Bạn chưa được xác thực.")),
-        PostgresException { SqlState: "23505" } => (StatusCodes.Status409Conflict,
-            new ApiError("db.duplicate", "Dữ liệu đã tồn tại.")),
+        // Phải đứng trước DbUpdateException vì là lớp con của nó
+        DbUpdateConcurrencyException => (StatusCodes.Status409Conflict,
+            new ApiError("concurrency.conflict",
+                "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại rồi thử lại.")),
+        // SaveChanges của EF bọc lỗi trùng khóa trong DbUpdateException
+        PostgresException { SqlState: "23505" }
+            or DbUpdateException { InnerException: PostgresException { SqlState: "23505" } } =>
+            (StatusCodes.Status409Conflict, new ApiError("db.duplicate", "Dữ liệu đã tồn tại.")),
         TaskCanceledException or OperationCanceledException => (StatusCodesExtra.Status499ClientClosedRequest,
             new ApiError("request.cancelled", "Request bị hủy.")),
         _ => (StatusCodes.Status500InternalServerError,
