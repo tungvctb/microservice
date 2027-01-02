@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { paymentApi } from './payment-api'
-import { describeActionError } from './payment-errors'
+import { describeRefundError } from './payment-errors'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Field'
@@ -31,7 +31,7 @@ export function ManualRefundDialog({ payment, onClose }: { payment: Payment; onC
       onClose()
     },
     onError: (e) => {
-      const { title, message, stale } = describeActionError(e)
+      const { title, message, stale } = describeRefundError(e)
       toast.error(title, message)
       if (stale) onClose()
     },
@@ -87,7 +87,7 @@ export function ApproveRefundDialog(
     mutationFn: () => paymentApi.approveRefund(payment.id, refund.id),
     onSuccess: () => toast.success('Đã hoàn tiền'),
     onError: (e) => {
-      const { title, message } = describeActionError(e)
+      const { title, message } = describeRefundError(e)
       toast.error(title, message)
     },
     onSettled: () => {
@@ -147,7 +147,7 @@ export function CloseCodDialog({ payment, refund, outcome, onClose }: CodProps) 
     onError: (e) => {
       // Lỗi của ghi chú hiện tại ô.
       if (e instanceof ApiException && e.code === 'validation.failed') return setError(e.message)
-      const { title, message } = describeActionError(e)
+      const { title, message } = describeRefundError(e)
       toast.error(title, message)
       onClose()
     },
