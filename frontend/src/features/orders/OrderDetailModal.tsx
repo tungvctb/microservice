@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { orderApi } from './order-api'
 import { paymentApi } from '@/features/payments/payment-api'
 import { Modal } from '@/components/ui/Modal'
+import { ErrorState } from '@/components/ui/ErrorState'
 import {
   Badge, orderStatusLabel, orderStatusTone, paymentStatusLabel, paymentStatusTone,
 } from '@/components/ui/Badge'
+import { useAuth } from '@/features/auth/auth-context'
 import { formatDateTime, formatMoney } from '@/lib/format'
+import { ApiException } from '@/lib/api-client'
 
 /** Các bước của saga, hiển thị dạng timeline để thấy đơn đang ở đâu. */
 const sagaSteps = [
@@ -29,26 +32,38 @@ function currentStep(status: string): number {
   }
 }
 
+function isDenied(error: unknown): boolean {
+  return error instanceof ApiException && (error.status === 403 || error.status === 404)
+}
+
 export function OrderDetailModal({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
+  // Cache không bị xóa khi đăng xuất: khóa theo người dùng để người sau không thấy đơn của người trước.
+  const userId = useAuth().user?.id
+
   const orderQuery = useQuery({
-    queryKey: ['orders', orderId],
+    queryKey: ['orders', orderId, userId],
     queryFn: () => orderApi.getById(orderId!),
     enabled: orderId !== null,
     refetchInterval: (query) => {
+      // Bị từ chối hay không còn đơn thì hỏi lại cũng vậy.
+      if (isDenied(query.state.error)) return false
       // Còn đang chạy saga thì tiếp tục poll; xong rồi thì dừng.
       const status = query.state.data?.status
       return status && ['Pending', 'StockReserved', 'AwaitingPayment'].includes(status) ? 3000 : false
     },
   })
 
+  // Bị từ chối hay không còn đơn thì bỏ cả dữ liệu đã lưu; lỗi mạng lúc poll thì vẫn giữ.
+  const denied = isDenied(orderQuery.error)
+  const order = denied ? undefined : orderQuery.data
+
   const paymentQuery = useQuery({
-    queryKey: ['payments', 'order', orderId],
+    queryKey: ['payments', 'order', orderId, userId],
     queryFn: () => paymentApi.getByOrder(orderId!),
-    enabled: orderId !== null,
+    enabled: order !== undefined,   // chỉ hỏi thanh toán khi đã tải được đơn
     retry: false,   // đơn chưa thanh toán thì 404 là bình thường
   })
 
-  const order = orderQuery.data
   const step = order ? currentStep(order.status) : -1
   const isFailed = order?.status === 'Cancelled' || order?.status === 'Failed'
 
@@ -60,6 +75,13 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
       size="lg"
     >
       {orderQuery.isLoading && <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>}
+
+      {!order && orderQuery.isError && (
+        <ErrorState
+          error={orderQuery.error}
+          onRetry={denied ? undefined : () => orderQuery.refetch()}
+        />
+      )}
 
       {order && (
         <div className="space-y-5">
@@ -190,9 +212,13 @@ export function OrderDetailModal({ orderId, onClose }: { orderId: string | null;
                       <p className="pt-1 text-xs text-rose-600">{paymentQuery.data.failureReason}</p>
                     )}
                   </>
-                ) : (
+                ) : paymentQuery.isLoading ? (
+                  <p className="text-xs text-slate-400">Đang tải...</p>
+                ) : paymentQuery.error instanceof ApiException && paymentQuery.error.status === 404 ? (
                   <p className="text-xs text-slate-400">Chưa có giao dịch thanh toán.</p>
-                )}
+                ) : paymentQuery.error ? (
+                  <p className="text-xs text-rose-600">{paymentQuery.error.message}</p>
+                ) : null}
               </div>
             </section>
           </div>
