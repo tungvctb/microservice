@@ -47,6 +47,7 @@ export default function App() {
                   <Route path="categories" element={<CategoriesPage />} />
                   <Route path="inventory" element={<InventoryPage />} />
                   <Route path="orders" element={<OrdersPage />} />
+                  <Route path="orders/:orderId" element={<OrdersPage />} />
                   <Route path="notifications" element={<NotificationsPage />} />
 
                   <Route element={<ProtectedRoute roles={['Admin', 'Manager']} />}>
