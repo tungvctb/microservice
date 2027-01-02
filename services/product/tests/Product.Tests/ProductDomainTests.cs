@@ -132,11 +132,49 @@ public sealed class ProductDomainTests
             (category.Name, category.Slug, category.Description, category.IsActive));
     }
 
-    [Fact(Skip = "Lỗi thật, chưa sửa: InvariantGlobalization=true (Directory.Build.props) làm string.Normalize(FormD) " +
-                 "không tách dấu, nên 'Điện tử' ra 'diện-tử' thay vì 'dien-tu'. Sửa Category.ToSlug rồi bỏ Skip.")]
+    [Fact]
     public void Slug_bo_dau_tieng_Viet()
     {
         Assert.Equal("dien-tu", Category.Create("Điện tử").Slug);
+    }
+
+    [Theory]
+    [InlineData("aáàảãạ", 'a')]
+    [InlineData("ăắằẳẵặ", 'a')]
+    [InlineData("âấầẩẫậ", 'a')]
+    [InlineData("eéèẻẽẹ", 'e')]
+    [InlineData("êếềểễệ", 'e')]
+    [InlineData("iíìỉĩị", 'i')]
+    [InlineData("oóòỏõọ", 'o')]
+    [InlineData("ôốồổỗộ", 'o')]
+    [InlineData("ơớờởỡợ", 'o')]
+    [InlineData("uúùủũụ", 'u')]
+    [InlineData("ưứừửữự", 'u')]
+    [InlineData("yýỳỷỹỵ", 'y')]
+    [InlineData("đ", 'd')]
+    public void Slug_doi_moi_chu_co_dau_ca_hoa_va_thuong(string letters, char plain)
+    {
+        var expected = new string(plain, letters.Length);
+
+        Assert.Equal(expected, Category.Create(letters).Slug);
+        Assert.Equal(expected, Category.Create(letters.ToUpperInvariant()).Slug);
+        Assert.All(letters, c => Assert.NotEqual(c, char.ToUpperInvariant(c)));
+    }
+
+    [Fact]
+    public void Slug_bo_dau_cua_chu_go_dang_to_hop()
+    {
+        // "Điện tử, Đường ướt" với dấu là ký tự rời; ư, ơ ở "Đường" dựng sẵn, dấu huyền là ký tự rời
+        const string name = "\u0110ie\u0302\u0323n tu\u031B\u0309, \u0110\u01B0\u01A1\u0300ng u\u031B\u01A1\u0301t";
+
+        Assert.Equal("dien-tu-duong-uot", Category.Create(name).Slug);
+    }
+
+    [Fact]
+    public void Slug_giu_so_va_doi_ky_tu_khac_thanh_gach()
+    {
+        Assert.Equal("tu-lanh-2-cua-300l-gia-re",
+            Category.Create("  Tủ lạnh 2 cửa (300L) / giá rẻ!  ").Slug);
     }
 
     // ---------- Money ----------
