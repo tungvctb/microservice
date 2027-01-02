@@ -2,6 +2,8 @@ using BuildingBlocks.Contracts.IntegrationEvents;
 using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Order.Application.Orders.Commands;
 using Order.Domain.Enums;
 using Order.Infrastructure.Persistence;
 
@@ -133,19 +135,79 @@ public sealed class PlaceOrderTests : IClassFixture<OrderFixture>
     [Fact]
     public async Task Giu_cho_xong_ma_luu_don_hong_thi_nha_hang_ngay()
     {
+        // DB riêng vì trigger làm mọi lần ghi đơn đều hỏng, xảy ra sau khi đã giữ chỗ
+        await using var host = await OrderTestHost.StartAsync();
+        await using (var connection = new NpgsqlConnection(host.Database.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var trigger = new NpgsqlCommand("""
+                CREATE FUNCTION ordering.tu_choi_don() RETURNS trigger LANGUAGE plpgsql AS
+                $$ BEGIN RAISE EXCEPTION 'bảng đơn đang hỏng'; END $$;
+                CREATE TRIGGER tu_choi_don BEFORE INSERT ON ordering.orders
+                FOR EACH ROW EXECUTE FUNCTION ordering.tu_choi_don();
+                """, connection);
+            await trigger.ExecuteNonQueryAsync();
+        }
+
+        var productId = host.Catalog().AddProduct(150_000m);
+        host.Inventory().SetStock(productId, 10);
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => host.SendAsync(OrderTestHost.PlaceOrderCommand((productId, 4))));
+
+        var reserved = Assert.Single(host.Inventory().ReserveCalls).OrderId;
+        Assert.Contains(reserved, host.Inventory().Released);
+        Assert.Equal(10, host.Inventory().Available(productId));
+        Assert.Equal(0, await host.WithDbAsync(db => db.Orders.CountAsync()));
+        Assert.Empty(await host.OutboxForAsync(reserved));
+    }
+
+    private static PlaceOrderCommand WithText(PlaceOrderCommand command, string field, string value) => field switch
+    {
+        "Ward" => command with { ShippingAddress = command.ShippingAddress with { Ward = value } },
+        "District" => command with { ShippingAddress = command.ShippingAddress with { District = value } },
+        "Note" => command with { ShippingAddress = command.ShippingAddress with { Note = value } },
+        "CustomerEmail" => command with { CustomerEmail = value },
+        _ => throw new ArgumentOutOfRangeException(nameof(field), field, null)
+    };
+
+    [Theory]
+    [InlineData("Ward", 100)]
+    [InlineData("District", 100)]
+    [InlineData("Note", 300)]
+    [InlineData("CustomerEmail", 200)]
+    public async Task Dai_dung_muc_toi_da_thi_dat_duoc(string field, int max)
+    {
         var productId = _host.Catalog().AddProduct(150_000m);
         _host.Inventory().SetStock(productId, 10);
-        var command = OrderTestHost.PlaceOrderCommand((productId, 4));
-        // Cột ship_note dài 300 ký tự mà validator không chặn, nên lỗi nổ ở lúc ghi DB, sau khi đã giữ chỗ
-        command = command with { ShippingAddress = command.ShippingAddress with { Note = new string('x', 301) } };
+        var command = WithText(OrderTestHost.PlaceOrderCommand((productId, 1)), field, new string('x', max));
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => _host.SendAsync(command));
+        var result = await _host.SendAsync(command);
 
-        var reserved = _host.Inventory().ReserveCalls[^1].OrderId;
-        Assert.Contains(reserved, _host.Inventory().Released);
-        Assert.Equal(10, _host.Inventory().Available(productId));
+        DomainAssert.Succeeded(result);
+        Assert.Equal(1, await MyOrdersAsync());
+    }
+
+    [Theory]
+    [InlineData("Ward", 100, "Phường, xã tối đa 100 ký tự.")]
+    [InlineData("District", 100, "Quận, huyện tối đa 100 ký tự.")]
+    [InlineData("Note", 300, "Ghi chú tối đa 300 ký tự.")]
+    [InlineData("CustomerEmail", 200, "Email tối đa 200 ký tự.")]
+    public async Task Dai_qua_muc_toi_da_thi_bi_chan_truoc_khi_goi_dich_vu(string field, int max, string message)
+    {
+        var productId = _host.Catalog().AddProduct(150_000m);
+        _host.Inventory().SetStock(productId, 10);
+        var command = WithText(OrderTestHost.PlaceOrderCommand((productId, 1)), field, new string('x', max + 1));
+        var catalogCalls = _host.Catalog().Calls.Count;
+        var reserveCalls = _host.Inventory().ReserveCalls.Count;
+
+        var result = await _host.SendAsync(command);
+
+        DomainAssert.Failed(result, "validation.failed", ErrorType.Validation);
+        Assert.Contains(message, result.Error.Message);
+        Assert.Equal(catalogCalls, _host.Catalog().Calls.Count);
+        Assert.Equal(reserveCalls, _host.Inventory().ReserveCalls.Count);
         Assert.Equal(0, await MyOrdersAsync());
-        Assert.Empty(await _host.OutboxForAsync(reserved));
     }
 
     [Fact]
