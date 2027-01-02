@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using BuildingBlocks.Application.Caching;
 using BuildingBlocks.Application.Messaging;
@@ -14,6 +15,8 @@ using BuildingBlocks.Infrastructure.Web;
 using HealthChecks.UI.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +53,9 @@ public static class ServiceDefaults
             {
                 o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
                 o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-            });
+            })
+            // Body hay query không đọc được cũng trả envelope chung, không phải ProblemDetails của ASP.NET
+            .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = InvalidInput);
 
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen(o =>
@@ -96,6 +101,30 @@ public static class ServiceDefaults
         });
 
         return builder;
+    }
+
+    /// <summary>Chỉ trả tên trường: câu gốc của .NET lộ tên kiểu trong code.</summary>
+    private static IActionResult InvalidInput(ActionContext context)
+    {
+        // Lỗi đọc body sinh thêm một mục mang tên tham số của action, đó không phải trường người gọi gửi
+        var bodyParameters = context.ActionDescriptor.Parameters
+            .Where(p => p.BindingInfo?.BindingSource == BindingSource.Body)
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var fields = context.ModelState
+            .Where(entry => entry.Value!.Errors.Count > 0 && !bodyParameters.Contains(entry.Key))
+            .Select(entry => entry.Key.StartsWith('$') ? entry.Key.TrimStart('$').TrimStart('.') : entry.Key)
+            .Where(field => field.Length > 0)
+            .Select(JsonNamingPolicy.CamelCase.ConvertName)
+            .Distinct()
+            .ToArray();
+
+        var error = new ApiError("validation.failed", "Dữ liệu gửi lên không hợp lệ.",
+            fields.Length > 0 ? fields : null);
+        var correlationId = context.HttpContext.Items[CorrelationMiddleware.HeaderName] as string;
+
+        return new BadRequestObjectResult(ApiResponse<object>.Fail(error, correlationId));
     }
 
     public static WebApplicationBuilder AddJwtAuthentication(this WebApplicationBuilder builder)
