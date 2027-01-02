@@ -149,7 +149,7 @@ export function NotificationsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium text-slate-900">{item.title}</h3>
                       <Badge tone={severityTone[item.severity]}>{severityLabel[item.severity]}</Badge>
-                      {item.recipientId === null && <Badge tone="violet">Chung</Badge>}
+                      {item.recipientId == null && item.targetRole == null && <Badge tone="violet">Chung</Badge>}
                     </div>
 
                     <p className="mt-1 text-sm text-slate-600">{item.body}</p>

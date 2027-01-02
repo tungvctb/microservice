@@ -23,7 +23,7 @@ export function NotificationBell() {
   const toast = useToast()
 
   // Thông báo realtime nổi lên dạng toast ngay cả khi panel đang đóng.
-  const { connected, unreadCount: liveUnread } = useNotificationHub({
+  const { connected } = useNotificationHub({
     enabled: true,
     onNotification: (notification: AppNotification) => {
       const tone = notification.severity === 'Error' ? 'error'
@@ -63,8 +63,7 @@ export function NotificationBell() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   })
 
-  // Số liệu realtime được ưu tiên hơn số liệu polling.
-  const unread = liveUnread ?? unreadQuery.data ?? 0
+  const unread = unreadQuery.data ?? 0
 
   useEffect(() => {
     if (!open) return
