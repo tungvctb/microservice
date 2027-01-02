@@ -180,7 +180,7 @@ Pending → AwaitingPayment → Confirmed → Shipped → Completed
 | GET | `/api/payments` | Đăng nhập | Query: `orderId`, `customerId`, `status`, `method`, `needsRefund`, phân trang |
 | GET | `/api/payments/{id}` | Đăng nhập | Chi tiết + lịch sử hoàn tiền |
 | GET | `/api/payments/order/{orderId}` | Đăng nhập | Giao dịch của 1 đơn |
-| POST | `/api/payments` | Đăng nhập | Tạo thủ công (luồng chính là tự động qua Kafka) |
+| POST | `/api/payments` | Admin, Manager | Tạo thủ công (luồng chính là tự động qua Kafka). Số tiền, loại tiền hoặc khách không khớp đơn thì đơn không được xác nhận |
 | POST | `/api/payments/{id}/capture` | Admin, Manager | Thu tiền giao dịch đang `Authorized` (COD) |
 | POST | `/api/payments/{id}/refund` | Admin, Manager | Hoàn tay (một phần hoặc toàn bộ). Body: `amount`, `reason`, `expectedRefundedAmount` (cho trống) |
 | POST | `/api/payments/{id}/refunds/{refundId}/approve` | Admin, Manager | Duyệt khoản cần hoàn, cũng dùng để thử lại. Không có body |

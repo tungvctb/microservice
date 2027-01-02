@@ -3,6 +3,7 @@ using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Order.Application.Common;
 using Order.Application.Orders.Commands;
 using Order.Application.Orders.Queries;
 using Order.Domain.Enums;
@@ -24,9 +25,9 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
         _host.ResetDoubles();
     }
 
-    private static PaymentSucceededIntegrationEvent Paid(Guid orderId) => new()
+    private static PaymentSucceededIntegrationEvent Paid(OrderDto order) => new()
     {
-        PaymentId = Guid.NewGuid(), OrderId = orderId, CustomerId = Guid.NewGuid(), Amount = 300_000m, TransactionRef = "TX-1"
+        PaymentId = Guid.NewGuid(), OrderId = order.Id, CustomerId = order.CustomerId, Amount = 300_000m, TransactionRef = "TX-1"
     };
 
     private async Task<IEnumerable<string>> EventTypesAsync(Guid orderId) =>
@@ -36,7 +37,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     public async Task Thanh_toan_xong_thi_xac_nhan_don_nhan_hai_lan_chi_xu_ly_mot_lan()
     {
         var order = await _host.PlaceOrderAsync();
-        var paid = Paid(order.Id);
+        var paid = Paid(order);
 
         await _host.DeliverAsync(paid);
         await _host.DeliverAsync(paid);   // Kafka giao lại
@@ -53,10 +54,10 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     public async Task Hai_event_thanh_toan_khac_ma_cho_cung_don_chi_xac_nhan_mot_lan()
     {
         var order = await _host.PlaceOrderAsync();
-        var first = Paid(order.Id);
+        var first = Paid(order);
 
         await _host.DeliverAsync(first);
-        await _host.DeliverAsync(Paid(order.Id));   // mã khác nên inbox không chặn, aggregate tự chặn
+        await _host.DeliverAsync(Paid(order));   // mã khác nên inbox không chặn, aggregate tự chặn
 
         Assert.Equal(first.PaymentId, (await _host.OrderAsync(order.Id))!.PaymentId);
         Assert.Equal(new[] { "order.placed", "order.confirmed" }, await EventTypesAsync(order.Id));
@@ -89,7 +90,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     {
         var order = await _host.PlaceOrderAsync();
         DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý")));
-        var paid = Paid(order.Id);
+        var paid = Paid(order);
 
         await _host.DeliverAsync(paid);
 
@@ -133,7 +134,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     public async Task Khach_huy_dung_luc_tien_ve_ma_tien_ghi_truoc_thi_lenh_huy_bi_chan()
     {
         var order = await _host.PlaceOrderAsync();
-        var paid = Paid(order.Id);
+        var paid = Paid(order);
 
         await RunTogetherAsync(order.Id,
             () => _host.DeliverAsync(paid),
@@ -150,7 +151,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     public async Task Khach_huy_dung_luc_tien_ve_ma_lenh_huy_ghi_truoc_thi_don_van_huy_va_tien_khong_vao_DLQ()
     {
         var order = await _host.PlaceOrderAsync();
-        var paid = Paid(order.Id);
+        var paid = Paid(order);
 
         await RunTogetherAsync(order.Id,
             async () => DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý"))),
@@ -195,7 +196,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     public async Task Giao_hang_roi_hoan_tat_don_da_thanh_toan()
     {
         var order = await _host.PlaceOrderAsync();
-        await _host.DeliverAsync(Paid(order.Id));
+        await _host.DeliverAsync(Paid(order));
 
         DomainAssert.Succeeded(await _host.SendAsync(new ShipOrderCommand(order.Id)));
         DomainAssert.Succeeded(await _host.SendAsync(new CompleteOrderCommand(order.Id)));
