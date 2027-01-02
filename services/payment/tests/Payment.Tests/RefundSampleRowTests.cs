@@ -1,7 +1,5 @@
 using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Payment.Application.Common;
 using Payment.Application.Payments.Commands;
 using Payment.Application.Payments.Queries;
 using Payment.Domain.Enums;
@@ -39,8 +37,7 @@ public sealed class RefundSampleRowTests : IAsyncLifetime
     public async Task Cong_tra_loi_sau_khi_man_hinh_thoi_cho_thi_ket_qua_van_duoc_luu()
     {
         var (order, paymentId, refundId) = await _host.CancelledPaidAsync();
-        // Thời hạn rút ngắn: máy chủ chờ cổng 10 giây (thay cho 60), người bấm bỏ đi trước khi cổng trả lời
-        _host.Services.GetRequiredService<RefundOptions>().GatewayTimeout = TimeSpan.FromSeconds(10);
+        // Người bấm bỏ đi trước khi cổng trả lời; máy chủ vẫn chờ cổng theo hạn mặc định
         var release = _host.Gateway().HoldRefunds();
         using var screen = new CancellationTokenSource();
         var request = Task.Run(() => _host.SendAsync(new ApproveRefundCommand(paymentId, refundId), screen.Token));
@@ -219,7 +216,7 @@ public sealed class RefundSampleRowTests : IAsyncLifetime
         await _host.DeliverAsync(order);
         Assert.Empty(_host.Bus.MessagesFor(order.OrderId.ToString()));   // xử lý xong, không vào DLQ
 
-        _host.CurrentUser.UserId = order.CustomerId;
+        _host.SignInAsStaff();
         var result = await _host.AskAsync(new GetPaymentByOrderQuery(order.OrderId));
 
         DomainAssert.Failed(result, "payment.not_found_for_order", ErrorType.NotFound);
