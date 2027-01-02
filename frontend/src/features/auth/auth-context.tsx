@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, apiSession, tokenStore } from '@/lib/api-client'
@@ -15,6 +15,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>
   register: (input: RegisterInput) => Promise<void>
   logout: () => Promise<void>
+  /** Rời trang đăng nhập, đăng ký: kết quả đang chờ không được mở phiên nữa. */
+  abandonSignIn: () => void
   refreshProfile: () => Promise<void>
 }
 
@@ -42,7 +44,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear() // cả cache truy vấn lẫn cache lệnh
   }, [queryClient])
 
-  const startSession = useCallback((result: AuthResult) => {
+  // Chỉ lần đăng nhập, đăng ký mới nhất mà người dùng còn đang chờ mới được mở phiên.
+  const signInAttempt = useRef(0)
+  const abandonSignIn = useCallback(() => {
+    signInAttempt.current += 1
+  }, [])
+
+  const startSession = useCallback(async (url: string, body: unknown) => {
+    const attempt = ++signInAttempt.current
+    const result = await api.post<AuthResult>(url, body)
+    // Ném lỗi để trang đã rời đi không tự chuyển hướng tiếp.
+    if (attempt !== signInAttempt.current) throw new Error('Lần đăng nhập này đã bị bỏ.')
     endSession()
     tokenStore.save(result)
     setUser(result.user)
@@ -71,13 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile])
 
   const login = useCallback(async (email: string, password: string) => {
-    const result = await api.post<AuthResult>('/auth/login', { email, password })
-    startSession(result)
+    await startSession('/auth/login', { email, password })
   }, [startSession])
 
   const register = useCallback(async (input: RegisterInput) => {
-    const result = await api.post<AuthResult>('/auth/register', input)
-    startSession(result)
+    await startSession('/auth/register', input)
   }, [startSession])
 
   const logout = useCallback(async () => {
@@ -105,9 +115,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      abandonSignIn,
       refreshProfile,
     }),
-    [user, loading, signedOut, login, register, logout, refreshProfile],
+    [user, loading, signedOut, login, register, logout, abandonSignIn, refreshProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
