@@ -21,6 +21,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Contracts", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Infrastructure", "..\..\shared\BuildingBlocks\BuildingBlocks.Infrastructure\BuildingBlocks.Infrastructure.csproj", "{26E94CEA-ECD9-46FD-AED9-958AD183ED4F}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EF7335BB-E624-4E0D-A98C-00C5388433A2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payment.Tests", "tests\Payment.Tests\Payment.Tests.csproj", "{72FEC69A-62AF-453E-AA5C-D3A91A693EE9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Testing", "..\..\shared\BuildingBlocks\BuildingBlocks.Testing\BuildingBlocks.Testing.csproj", "{34AA2E6F-2610-4EED-9287-0DE3E64E23C9}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -62,11 +68,20 @@ Global
 		{26E94CEA-ECD9-46FD-AED9-958AD183ED4F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{26E94CEA-ECD9-46FD-AED9-958AD183ED4F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{26E94CEA-ECD9-46FD-AED9-958AD183ED4F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{72FEC69A-62AF-453E-AA5C-D3A91A693EE9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{72FEC69A-62AF-453E-AA5C-D3A91A693EE9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{72FEC69A-62AF-453E-AA5C-D3A91A693EE9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{72FEC69A-62AF-453E-AA5C-D3A91A693EE9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{34AA2E6F-2610-4EED-9287-0DE3E64E23C9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{34AA2E6F-2610-4EED-9287-0DE3E64E23C9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{34AA2E6F-2610-4EED-9287-0DE3E64E23C9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{34AA2E6F-2610-4EED-9287-0DE3E64E23C9}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{2C8641AA-DB4A-465E-9472-DFDF4215A191} = {0D62CE4E-3852-4A93-A0AD-9E077D1459FF}
 		{67608603-1575-4D41-9272-4F149D5C90A1} = {0D62CE4E-3852-4A93-A0AD-9E077D1459FF}
 		{125B5C18-BBE3-4B92-84F9-216E76AE335C} = {0D62CE4E-3852-4A93-A0AD-9E077D1459FF}
 		{3B5BD07D-F947-44C7-97B2-444878677B56} = {0D62CE4E-3852-4A93-A0AD-9E077D1459FF}
+		{72FEC69A-62AF-453E-AA5C-D3A91A693EE9} = {EF7335BB-E624-4E0D-A98C-00C5388433A2}
 	EndGlobalSection
 EndGlobal
