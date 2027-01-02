@@ -44,8 +44,8 @@ export function useNotificationHub({ enabled, userId, onNotification }: Options)
 
     connection.on('ReceiveNotification', (notification: AppNotification) => {
       handlerRef.current?.(notification)
+      // Gồm cả số chưa đọc.
       void queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      void queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
 
       // Thông báo đơn hàng thường kèm thay đổi tồn kho — làm mới luôn cho khớp.
       if (notification.metadata?.orderId) {

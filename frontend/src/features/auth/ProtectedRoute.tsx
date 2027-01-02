@@ -15,7 +15,9 @@ export function ProtectedRoute({ roles }: { roles?: string[] }) {
   }
 
   if (!isAuthenticated) {
-    const to = signedOut ? '/login' : `/login?redirect=${encodeURIComponent(location.pathname)}`
+    const to = signedOut
+      ? '/login'
+      : `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
     return <Navigate to={to} replace />
   }
 

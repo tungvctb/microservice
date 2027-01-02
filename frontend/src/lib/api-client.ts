@@ -98,7 +98,7 @@ const onUnauthorized = () => {
   if (loggingOut) return // logout() đang chạy, sẽ tự kết thúc phiên và về /login trơn
   tokenStore.clear()
   if (!location.pathname.startsWith('/login')) {
-    location.href = `/login?redirect=${encodeURIComponent(location.pathname)}`
+    location.href = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
   }
 }
 
