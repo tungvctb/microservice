@@ -159,6 +159,11 @@ namespace Notification.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("severity");
 
+                    b.Property<string>("TargetRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("target_role");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)

@@ -25,6 +25,7 @@ internal sealed class GetMyNotificationsHandler(INotificationRepository notifica
         var page = await notifications.SearchAsync(new NotificationFilter
         {
             RecipientId = currentUser.UserId,
+            Roles = currentUser.Roles,
             IsRead = query.IsRead,
             Severity = query.Severity,
             Page = query.Page,
@@ -44,6 +45,6 @@ internal sealed class GetUnreadCountHandler(INotificationRepository notification
     public async Task<Result<int>> Handle(GetUnreadCountQuery query, CancellationToken ct)
     {
         if (currentUser.UserId is null) return Result.Failure<int>(NotificationErrors.Unauthenticated);
-        return Result.Success(await notifications.CountUnreadAsync(currentUser.UserId.Value, ct));
+        return Result.Success(await notifications.CountUnreadAsync(currentUser.UserId.Value, currentUser.Roles, ct));
     }
 }

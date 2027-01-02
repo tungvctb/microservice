@@ -1,4 +1,4 @@
-# Chạy test bằng một lệnh:  pwsh test.ps1 [-Service product|order|inventory] [tham số thêm cho dotnet test]
+# Chạy test bằng một lệnh:  pwsh test.ps1 [-Service product|order|inventory|notification] [tham số thêm cho dotnet test]
 #   Đã đặt ECOM_TEST_PG: dùng luôn máy chủ PostgreSQL đó (test từ chối nếu là cổng 5432 của máy này).
 #   Chưa đặt: tự dựng PostgreSQL tạm (initdb, cổng ngẫu nhiên, -A trust), chạy xong luôn tắt và xóa, kể cả khi test lỗi.
 #   Đặt ECOM_TEST_KAFKA (bootstrap servers) thì chạy thêm test qua Kafka thật; không đặt thì test đó bị bỏ qua.
@@ -7,7 +7,7 @@
 # Mã thoát là mã thoát của dotnet test (hoặc của bước build nếu build lỗi).
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    [ValidateSet('product', 'order', 'inventory')][string]$Service,
+    [ValidateSet('product', 'order', 'inventory', 'notification')][string]$Service,
     [Parameter(ValueFromRemainingArguments)][string[]]$TestArgs = @()
 )
 

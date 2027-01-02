@@ -62,7 +62,8 @@ public sealed class NotificationGrpcEndpoint(
         if (!Guid.TryParse(request.UserId, out var userId))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "userId không hợp lệ."));
 
-        var count = await notifications.CountUnreadAsync(userId, context.CancellationToken);
+        // Request không mang vai trò, nên chỉ đếm thông báo riêng và thông báo chung.
+        var count = await notifications.CountUnreadAsync(userId, Array.Empty<string>(), context.CancellationToken);
         return new Proto.UnreadCountReply { Count = count };
     }
 }
