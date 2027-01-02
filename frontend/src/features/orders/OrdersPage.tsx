@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
 import { Ban, CheckCircle2, Eye, Plus, Search, Truck } from 'lucide-react'
 import { orderApi } from './order-api'
 import { PlaceOrderModal } from './PlaceOrderModal'
@@ -26,6 +27,8 @@ const statuses = [
 
 const cancellableStatuses = ['Pending', 'StockReserved', 'AwaitingPayment', 'Paid', 'Confirmed']
 
+const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function OrdersPage() {
   const { hasRole } = useAuth()
   const isStaff = hasRole('Admin', 'Manager')
@@ -39,6 +42,16 @@ export function OrdersPage() {
   const [detailId, setDetailId] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<OrderSummary | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+
+  // Đơn trên địa chỉ (/orders/:orderId, đường dẫn trong thông báo) được ưu tiên hơn dòng đã bấm.
+  const { orderId } = useParams()
+  const navigate = useNavigate()
+  const linkedId = orderId && guidPattern.test(orderId) ? orderId : null
+
+  const closeDetail = () => {
+    setDetailId(null)
+    if (orderId) navigate('/orders', { replace: true })
+  }
 
   const debouncedNumber = useDebounce(orderNumber)
   const queryClient = useQueryClient()
@@ -225,7 +238,7 @@ export function OrdersPage() {
       </div>
 
       <PlaceOrderModal open={placing} onClose={() => setPlacing(false)} />
-      <OrderDetailModal orderId={detailId} onClose={() => setDetailId(null)} />
+      <OrderDetailModal orderId={linkedId ?? detailId} onClose={closeDetail} />
 
       <Modal
         open={cancelling !== null}
