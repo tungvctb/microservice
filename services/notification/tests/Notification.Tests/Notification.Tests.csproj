@@ -15,6 +15,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Notification.Api/Notification.Api.csproj" />
     <ProjectReference Include="../../src/Notification.Infrastructure/Notification.Infrastructure.csproj" />
     <ProjectReference Include="../../../../shared/BuildingBlocks/BuildingBlocks.Testing/BuildingBlocks.Testing.csproj" />
   </ItemGroup>
