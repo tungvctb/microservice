@@ -138,11 +138,15 @@ public sealed class RefundSampleRowTests : IAsyncLifetime
 
         await _host.DeliverAsync(Cancel(order));
 
+        _host.CurrentUser.Reset();
+        _host.CurrentUser.UserId = order.CustomerId;   // khách xem đơn của mình
         var dto = (await _host.AskAsync(new GetPaymentByOrderQuery(order.OrderId))).Value;
         Assert.Equal((PaymentStatus.PartiallyRefunded, 100_000m, 350_000m),
             (dto.Status, dto.RefundedAmount, dto.Amount));
         var due = Assert.Single(dto.Refunds, r => r.Status == RefundStatus.Due);
         Assert.Equal(250_000m, due.Amount);
+        // Chỉ có event của lần hoàn tay 100.000: khoản đang chờ chưa được báo là đã hoàn
+        Assert.Equal(1, await _host.CountEventsAsync(order.OrderId, "payment.refunded"));
         await AssertMoneyAsync(order.OrderId);
     }
 
@@ -185,6 +189,9 @@ public sealed class RefundSampleRowTests : IAsyncLifetime
         DomainAssert.Failed(result, "payment.order_cancelled", ErrorType.Conflict);
         Assert.Equal("Đơn đã hủy nên không thu tiền được.", result.Error.Message);
         Assert.Empty(_host.Gateway().Charges);
+        var saved = await _host.PaymentAsync(order.OrderId);
+        if (hadPayment) Assert.Equal(PaymentStatus.Cancelled, saved!.Status);
+        else Assert.Null(saved);
     }
 
     [Fact]
@@ -210,6 +217,7 @@ public sealed class RefundSampleRowTests : IAsyncLifetime
         var order = Order(method);
         await _host.DeliverAsync(Cancel(order));
         await _host.DeliverAsync(order);
+        Assert.Empty(_host.Bus.MessagesFor(order.OrderId.ToString()));   // xử lý xong, không vào DLQ
 
         _host.CurrentUser.UserId = order.CustomerId;
         var result = await _host.AskAsync(new GetPaymentByOrderQuery(order.OrderId));
