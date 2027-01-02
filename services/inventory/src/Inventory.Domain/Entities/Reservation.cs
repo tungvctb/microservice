@@ -74,9 +74,44 @@ public sealed class Reservation : AggregateRoot
         Raise(new StockReleasedDomainEvent(OrderId, Id));
     }
 
+    /// <summary>Đơn bị hủy khi hàng còn đang giữ: như nhả chỗ, nhưng ghi rõ là đơn đã hủy.</summary>
+    public void CancelPending(string? reason = null)
+    {
+        EnsurePending();
+        Status = ReservationStatus.Cancelled;
+        CompletedAtUtc = DateTime.UtcNow;
+        Note = reason;
+        Touch();
+
+        Raise(new StockReleasedDomainEvent(OrderId, Id));
+    }
+
+    /// <summary>Đơn bị hủy sau khi giữ chỗ đã nhả hoặc hết hạn: không còn hàng để nhả, chỉ đánh dấu.</summary>
+    public void MarkCancelled()
+    {
+        EnsureStatus(ReservationStatus.Released, ReservationStatus.Expired);
+        Status = ReservationStatus.Cancelled;
+        Touch();
+    }
+
+    /// <summary>Đơn bị hủy sau khi đã trừ kho: hàng đã được cộng lại.</summary>
+    public void MarkReturned(string? reason = null)
+    {
+        EnsureStatus(ReservationStatus.Committed);
+        Status = ReservationStatus.Returned;
+        CompletedAtUtc = DateTime.UtcNow;
+        Note = reason;
+        Touch();
+    }
+
     private void EnsurePending()
     {
-        if (Status != ReservationStatus.Pending)
+        EnsureStatus(ReservationStatus.Pending);
+    }
+
+    private void EnsureStatus(params ReservationStatus[] allowed)
+    {
+        if (!allowed.Contains(Status))
             throw new DomainException("reservation.invalid_state",
                 $"Giữ chỗ đang ở trạng thái {Status}, không thể thao tác tiếp.");
     }

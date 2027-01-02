@@ -24,6 +24,8 @@ public interface IReservationRepository
 {
     Task<Reservation?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<Reservation?> GetByOrderIdAsync(Guid orderId, CancellationToken ct = default);
+    /// <summary>Đọc không theo dõi: lần đọc sau trong cùng context vẫn lấy số mới từ DB.</summary>
+    Task<Reservation?> GetByOrderIdReadOnlyAsync(Guid orderId, CancellationToken ct = default);
     Task<IReadOnlyList<Reservation>> GetExpiredAsync(int limit, CancellationToken ct = default);
     void Add(Reservation reservation);
 }

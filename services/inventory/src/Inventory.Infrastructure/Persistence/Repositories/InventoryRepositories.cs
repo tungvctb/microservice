@@ -52,6 +52,9 @@ public sealed class ReservationRepository(InventoryDbContext db) : IReservationR
     public Task<Reservation?> GetByOrderIdAsync(Guid orderId, CancellationToken ct = default) =>
         db.Reservations.Include(r => r.Lines).FirstOrDefaultAsync(r => r.OrderId == orderId, ct);
 
+    public Task<Reservation?> GetByOrderIdReadOnlyAsync(Guid orderId, CancellationToken ct = default) =>
+        db.Reservations.AsNoTracking().Include(r => r.Lines).FirstOrDefaultAsync(r => r.OrderId == orderId, ct);
+
     public async Task<IReadOnlyList<Reservation>> GetExpiredAsync(int limit, CancellationToken ct = default) =>
         await db.Reservations.Include(r => r.Lines)
             .Where(r => r.Status == ReservationStatus.Pending && r.ExpiresAtUtc < DateTime.UtcNow)
