@@ -1,6 +1,11 @@
 namespace Inventory.Domain.Enums;
 
-public enum ReservationStatus { Pending = 0, Committed = 1, Released = 2, Expired = 3 }
+public enum ReservationStatus
+{
+    Pending = 0, Committed = 1, Released = 2, Expired = 3,
+    Returned = 4,    // đơn đã chốt bị hủy, hàng đã về lại kho
+    Cancelled = 5    // đơn bị hủy khi kho chưa bị trừ
+}
 
 public enum StockMovementType
 {

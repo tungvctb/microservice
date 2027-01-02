@@ -140,7 +140,7 @@ public sealed class InventoryEventTests : IClassFixture<InventoryEventTests.Fixt
         var stock = await _host.StockAsync(productId);
         Assert.Equal((10, 0), (stock.QuantityOnHand, stock.QuantityReserved));
         var reservation = await _host.ReservationAsync(orderId);
-        Assert.Equal((ReservationStatus.Released, "Thanh toán thất bại"), (reservation!.Status, reservation.Note));
+        Assert.Equal((ReservationStatus.Cancelled, "Thanh toán thất bại"), (reservation!.Status, reservation.Note));
         Assert.Equal(1, _host.Handled.Count(cancelled.EventId));
     }
 

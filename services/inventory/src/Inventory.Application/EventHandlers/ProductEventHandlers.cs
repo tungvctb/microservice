@@ -3,6 +3,7 @@ using BuildingBlocks.Contracts.IntegrationEvents;
 using BuildingBlocks.Application.Messaging;
 using Inventory.Application.Reservations.Commands;
 using Inventory.Application.Stocks.Commands;
+using Inventory.Domain.Errors;
 using Microsoft.Extensions.Logging;
 
 namespace Inventory.Application.EventHandlers;
@@ -41,17 +42,21 @@ public sealed class PaymentSucceededHandler(IDispatcher dispatcher, ILogger<Paym
     }
 }
 
-/// <summary>Đơn bị hủy → nhả hàng. Bồi hoàn của saga.</summary>
-public sealed class OrderCancelledHandler(IDispatcher dispatcher, ILogger<OrderCancelledHandler> logger)
+/// <summary>Đơn bị hủy → nhả hàng đang giữ, hoặc cộng lại kho nếu đã chốt. Bồi hoàn của saga.</summary>
+public sealed class OrderCancelledHandler(IDispatcher dispatcher)
     : IIntegrationEventHandler<OrderCancelledIntegrationEvent>
 {
     public async Task HandleAsync(OrderCancelledIntegrationEvent @event, CancellationToken ct)
     {
         var result = await dispatcher.Send(
-            new ReleaseReservationCommand(@event.OrderId, @event.Reason), ct);
+            new CancelOrderStockCommand(@event.OrderId, @event.OrderNumber, @event.Reason), ct);
 
-        if (result.IsFailure && result.Error.Code != "reservation.not_found")
-            logger.LogWarning("Nhả giữ chỗ cho đơn {OrderId} thất bại: {Error}",
-                @event.OrderId, result.Error.Message);
+        if (result.IsSuccess) return;
+
+        // Phải ném lỗi: chỉ ghi log thì inbox coi là xong và không còn cách chạy lại
+        if (result.Error.Code == InventoryErrors.LockNotAcquired.Code)
+            throw new RetryableEventException(result.Error.Message);
+
+        throw new InvalidOperationException(result.Error.Message);
     }
 }
