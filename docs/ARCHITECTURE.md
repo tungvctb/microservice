@@ -126,7 +126,7 @@ await unitOfWork.SaveChangesAsync(ct);   // phát OrderCancelled qua outbox
 ```
 
 Nếu gọi gRPC trực tiếp, Inventory chết → hủy đơn cũng thất bại → khách bị kẹt. Với event,
-đơn hủy ngay lập tức, còn việc nhả kho sẽ xảy ra khi Inventory sống lại. **Ba lớp lưới an toàn**:
+đơn hủy ngay lập tức, còn việc nhả hoặc trả lại kho sẽ xảy ra khi Inventory sống lại. **Ba lớp lưới an toàn**:
 
 1. Event `OrderCancelled` (chính),
 2. gRPC `ReleaseAsync` khi lưu đơn thất bại giữa chừng (`PlaceOrderHandler`),
@@ -144,6 +144,24 @@ Nếu ③ đứng trước ②: đơn đã tồn tại mà kho không đủ → 
 Đặt bước "có thể thất bại mà không để lại dấu vết" lên trước, bước "tạo ra thứ cần bồi hoàn" xuống sau.
 
 ---
+
+### Hủy đơn: kho xử lý theo trạng thái giữ chỗ
+
+`OrderCancelledHandler` gửi `CancelOrderStockCommand`. Lệnh xin khóa từng sản phẩm rồi đọc lại giữ chỗ trong khóa:
+
+| Giữ chỗ | Xử lý | Thành |
+|---|---|---|
+| `Pending` | nhả chỗ, phát `inventory.stock_released` | `Cancelled` |
+| `Committed` | cộng lại tồn thực, ghi lịch sử từng dòng hàng | `Returned` |
+| `Released`, `Expired` | không đổi số tồn | `Cancelled` |
+| `Cancelled`, `Returned`, không có | không làm gì | giữ nguyên |
+
+- `ReleaseReservationCommand` (API và gRPC) chỉ nhả chỗ đang giữ, không bao giờ cộng tồn thực.
+- Tiền về sau khi hủy: lệnh chốt trả `reservation.order_cancelled`, kho không bị trừ, event được coi là xong.
+- Không lấy được khóa, hoặc một dòng hàng không còn dòng tồn (khi đó không cộng dòng nào): handler ném lỗi, hết lượt
+  thử lại thì event vào `.dlq` và gửi lại được.
+- Bản cũ của inventory-service không đọc được `Cancelled`, `Returned`, nên không quay về bản cũ được khi đã có hai
+  giá trị này.
 
 ### Hủy đơn đã có tiền
 
