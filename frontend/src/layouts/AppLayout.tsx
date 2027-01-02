@@ -3,7 +3,7 @@ import {
   ShoppingCart, Tags, Users, X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet } from 'react-router-dom'
 import clsx from 'clsx'
 import { useAuth } from '@/features/auth/auth-context'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
@@ -28,15 +28,9 @@ const navItems: NavItem[] = [
 
 export function AppLayout() {
   const { user, hasRole, logout } = useAuth()
-  const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const visibleItems = navItems.filter((item) => !item.roles || hasRole(...item.roles))
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
-  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -108,7 +102,7 @@ export function AppLayout() {
             </div>
 
             <button
-              onClick={handleLogout}
+              onClick={() => void logout()}
               title="Đăng xuất"
               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600"
             >

@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './auth-context'
 
 export function ProtectedRoute({ roles }: { roles?: string[] }) {
-  const { isAuthenticated, hasRole, loading } = useAuth()
+  const { isAuthenticated, hasRole, loading, signedOut } = useAuth()
   const location = useLocation()
 
   if (loading) {
@@ -15,7 +15,8 @@ export function ProtectedRoute({ roles }: { roles?: string[] }) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />
+    const to = signedOut ? '/login' : `/login?redirect=${encodeURIComponent(location.pathname)}`
+    return <Navigate to={to} replace />
   }
 
   if (roles && !hasRole(...roles)) {

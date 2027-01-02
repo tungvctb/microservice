@@ -10,6 +10,8 @@ const HUB_URL = import.meta.env.VITE_HUB_URL ?? '/hubs/notifications'
 
 interface Options {
   enabled: boolean
+  /** Đổi người thì dựng lại kết nối, không nhận thông báo của người trước. */
+  userId?: string
   onNotification?: (notification: AppNotification) => void
 }
 
@@ -19,7 +21,7 @@ interface Options {
  * và vào header cho long-polling.
  * Tự kết nối lại theo backoff khi rớt mạng.
  */
-export function useNotificationHub({ enabled, onNotification }: Options) {
+export function useNotificationHub({ enabled, userId, onNotification }: Options) {
   const [connected, setConnected] = useState(false)
   const connectionRef = useRef<HubConnection | null>(null)
   const queryClient = useQueryClient()
@@ -74,7 +76,7 @@ export function useNotificationHub({ enabled, onNotification }: Options) {
       if (connection.state !== HubConnectionState.Disconnected) void connection.stop()
       connectionRef.current = null
     }
-  }, [enabled, queryClient])
+  }, [enabled, userId, queryClient])
 
   return { connected }
 }

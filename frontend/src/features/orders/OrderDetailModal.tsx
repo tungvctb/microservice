@@ -37,7 +37,7 @@ function isDenied(error: unknown): boolean {
 }
 
 export function OrderDetailModal({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
-  // Cache không bị xóa khi đăng xuất: khóa theo người dùng để người sau không thấy đơn của người trước.
+  // Lớp chặn thêm, ngoài việc xóa cache khi đổi phiên: khóa truy vấn theo người dùng.
   const userId = useAuth().user?.id
 
   const orderQuery = useQuery({
