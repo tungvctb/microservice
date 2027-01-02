@@ -62,6 +62,15 @@ public sealed class MigrationTests
         var repository = new Notification.Infrastructure.Persistence.Repositories.NotificationRepository(db);
         Assert.Equal(3, await repository.CountUnreadAsync(Guid.NewGuid(), new[] { "Customer" }));
         Assert.Equal(4, await repository.CountUnreadAsync(Guid.NewGuid(), new[] { "Manager" }));
+        // Người chỉ có vai Admin không bị đếm, cũng không thấy cảnh báo tồn kho cũ
+        var admin = Guid.NewGuid();
+        Assert.Equal(3, await repository.CountUnreadAsync(admin, new[] { "Admin" }));
+        var seen = await repository.SearchAsync(
+            new Notification.Domain.Repositories.NotificationFilter
+            {
+                RecipientId = admin, Roles = new[] { "Admin" }, PageSize = 50
+            });
+        Assert.DoesNotContain(seen.Items, n => n.Title.StartsWith("canh-bao"));
     }
 
     [Fact]

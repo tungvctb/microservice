@@ -4,6 +4,7 @@ using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Order.Application.Orders.Commands;
+using Order.Application.Orders.Queries;
 using Order.Domain.Enums;
 using Order.Infrastructure.Persistence;
 
@@ -84,7 +85,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     }
 
     [Fact]
-    public async Task Tien_ve_cho_don_da_huy_thi_vao_DLQ_cho_nguoi_xu_ly_va_don_van_huy()
+    public async Task Tien_ve_cho_don_da_huy_thi_bo_qua_va_don_van_huy()
     {
         var order = await _host.PlaceOrderAsync();
         DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý")));
@@ -92,10 +93,12 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
 
         await _host.DeliverAsync(paid);
 
-        Assert.Equal(OrderStatus.Cancelled, (await _host.OrderAsync(order.Id))!.Status);
-        Assert.Empty(await _host.InboxForAsync(paid.EventId));
-        var dead = Assert.Single(_host.Bus.MessagesFor(order.Id.ToString()));
-        Assert.Equal(KafkaTopics.DeadLetterFor(KafkaTopics.PaymentEvents), dead.Topic);
+        // payment-service lo việc hoàn tiền, nên với order event này đã xử lý xong
+        var saved = await _host.OrderAsync(order.Id);
+        Assert.Equal((OrderStatus.Cancelled, null), (saved!.Status, saved.PaymentId));
+        Assert.Single(await _host.InboxForAsync(paid.EventId));
+        Assert.Empty(_host.Bus.MessagesFor(order.Id.ToString()));
+        Assert.Contains(_host.Logs.Entries, e => e.Message.Contains(paid.PaymentId.ToString()));
     }
 
     /// <summary>
@@ -144,7 +147,7 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
     }
 
     [Fact]
-    public async Task Khach_huy_dung_luc_tien_ve_ma_lenh_huy_ghi_truoc_thi_don_van_huy_va_tien_vao_DLQ()
+    public async Task Khach_huy_dung_luc_tien_ve_ma_lenh_huy_ghi_truoc_thi_don_van_huy_va_tien_khong_vao_DLQ()
     {
         var order = await _host.PlaceOrderAsync();
         var paid = Paid(order.Id);
@@ -153,13 +156,12 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
             async () => DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách đổi ý"))),
             () => _host.DeliverAsync(paid));
 
-        // Consumer thử lại, đọc thấy đơn đã hủy: để người xử lý hoàn tiền chứ không xác nhận đơn
+        // Consumer thử lại, đọc thấy đơn đã hủy: không xác nhận đơn, khoản cần hoàn do payment-service ghi
         var saved = await _host.OrderAsync(order.Id);
         Assert.Equal((OrderStatus.Cancelled, null), (saved!.Status, saved.PaymentId));
         Assert.Equal(new[] { "order.placed", "order.cancelled" }, await EventTypesAsync(order.Id));
-        Assert.Empty(await _host.InboxForAsync(paid.EventId));
-        Assert.Equal(KafkaTopics.DeadLetterFor(KafkaTopics.PaymentEvents),
-            Assert.Single(_host.Bus.MessagesFor(order.Id.ToString())).Topic);
+        Assert.Single(await _host.InboxForAsync(paid.EventId));
+        Assert.Empty(_host.Bus.MessagesFor(order.Id.ToString()));
     }
 
     [Fact]
@@ -175,6 +177,18 @@ public sealed class OrderEventTests : IClassFixture<OrderFixture>
         _host.CurrentUser.Roles = new[] { "Manager" };
         DomainAssert.Succeeded(await _host.SendAsync(new CancelOrderCommand(order.Id, "Khách gọi điện")));
         Assert.Equal(OrderStatus.Cancelled, (await _host.OrderAsync(order.Id))!.Status);
+    }
+
+    [Fact]
+    public async Task Khach_mo_don_cua_nguoi_khac_thi_bi_tu_choi_dung_cau()
+    {
+        var order = await _host.PlaceOrderAsync();
+        _host.CurrentUser.Reset();   // khách khác
+
+        var result = await _host.AskAsync(new GetOrderByIdQuery(order.Id));
+
+        DomainAssert.Failed(result, "order.forbidden", ErrorType.Forbidden);
+        Assert.Equal("Bạn không có quyền truy cập đơn hàng này.", result.Error.Message);
     }
 
     [Fact]

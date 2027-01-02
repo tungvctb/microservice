@@ -5,6 +5,7 @@ using BuildingBlocks.Core.Results;
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using Order.Application.Common;
+using Order.Domain.Enums;
 using Order.Domain.Errors;
 using Order.Domain.Repositories;
 
@@ -22,6 +23,14 @@ internal sealed class ConfirmOrderPaymentHandler(
     {
         var order = await orders.GetByIdAsync(command.OrderId, ct);
         if (order is null) return Result.Failure<OrderDto>(OrderErrors.NotFound(command.OrderId));
+
+        if (order.Status == OrderStatus.Cancelled)
+        {
+            // Tiền về sau khi hủy: payment-service ghi khoản cần hoàn, ở đây không còn gì để làm
+            logger.LogWarning("Tiền về cho đơn {OrderNumber} đã hủy, thanh toán {PaymentId}",
+                order.OrderNumber, command.PaymentId);
+            return Result.Success(order.ToDto());
+        }
 
         order.MarkPaid(command.PaymentId, command.PaymentRef);
         await unitOfWork.SaveChangesAsync(ct);
