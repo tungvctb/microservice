@@ -31,6 +31,10 @@ internal sealed class CommitReservationHandler(
         if (reservation.Status == ReservationStatus.Committed)
             return Result.Success(Unit.Value);   // idempotent
 
+        // Tiền về sau khi đơn đã hủy: kiểm trước khi đụng vào dòng tồn
+        if (reservation.Status is ReservationStatus.Cancelled or ReservationStatus.Returned)
+            return Result.Failure<Unit>(InventoryErrors.OrderCancelled(command.OrderId));
+
         var productIds = reservation.Lines.Select(l => l.ProductId).ToList();
         var items = (await stocks.GetByProductIdsAsync(productIds, ct)).ToDictionary(s => s.ProductId);
 
@@ -76,16 +80,7 @@ internal sealed class ReleaseReservationHandler(
         var productIds = reservation.Lines.Select(l => l.ProductId).ToList();
         var items = (await stocks.GetByProductIdsAsync(productIds, ct)).ToDictionary(s => s.ProductId);
 
-        foreach (var line in reservation.Lines)
-        {
-            if (!items.TryGetValue(line.ProductId, out var stock)) continue;
-
-            stock.ReleaseReservation(line.Quantity);
-            movements.Add(StockMovement.Log(stock.ProductId, stock.Sku, StockMovementType.Released,
-                line.Quantity, stock.QuantityAvailable, command.OrderId.ToString(),
-                command.Reason ?? "Nhả giữ chỗ"));
-        }
-
+        ReservationStock.ReleaseLines(reservation, items, movements, command.Reason);
         reservation.Release(command.Reason);
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -93,5 +88,23 @@ internal sealed class ReleaseReservationHandler(
 
         logger.LogInformation("Đã nhả giữ chỗ cho đơn {OrderId}: {Reason}", command.OrderId, command.Reason);
         return Result.Success(Unit.Value);
+    }
+}
+
+internal static class ReservationStock
+{
+    /// <summary>Trả phần đang giữ của một giữ chỗ về số bán được. Chưa đổi trạng thái, chưa lưu.</summary>
+    public static void ReleaseLines(Reservation reservation, IReadOnlyDictionary<Guid, StockItem> items,
+        IStockMovementRepository movements, string? reason)
+    {
+        foreach (var line in reservation.Lines)
+        {
+            if (!items.TryGetValue(line.ProductId, out var stock)) continue;
+
+            stock.ReleaseReservation(line.Quantity);
+            movements.Add(StockMovement.Log(stock.ProductId, stock.Sku, StockMovementType.Released,
+                line.Quantity, stock.QuantityAvailable, reservation.OrderId.ToString(),
+                reason ?? "Nhả giữ chỗ"));
+        }
     }
 }

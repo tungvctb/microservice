@@ -91,6 +91,15 @@ public sealed class StockItem : AggregateRoot
         RaiseLevelChanged();
     }
 
+    /// <summary>Đơn đã chốt bị hủy: hàng về lại tồn thực, không đụng phần đang giữ.</summary>
+    public void ReturnFromCancelledOrder(int quantity)
+    {
+        if (quantity <= 0) return;
+        QuantityOnHand += quantity;
+        Touch();
+        RaiseLevelChanged();
+    }
+
     public void Adjust(int newQuantityOnHand, string reason)
     {
         if (newQuantityOnHand < QuantityReserved)
