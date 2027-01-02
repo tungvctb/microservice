@@ -145,6 +145,21 @@ Nếu ③ đứng trước ②: đơn đã tồn tại mà kho không đủ → 
 
 ---
 
+### Hủy đơn đã có tiền
+
+payment-service nghe `order.cancelled`, lưu dấu hủy vào `cancelled_orders` rồi mới đọc giao dịch. Bên thu tiền làm
+ngược lại: lưu giao dịch rồi đọc lại dấu hủy. Bên nào xong sau cũng thấy bên kia; chỉ mục duy nhất trên `refunds`
+giữ mỗi đơn hủy đúng một khoản. Khoản cần hoàn phát `payment.refund_due` trong cùng lần lưu; quản lý duyệt thì mới
+gọi cổng. order-service nhận `payment.succeeded` cho đơn đã hủy thì ghi log và coi là xong.
+
+Lệnh hoàn tiền đi hai lần lưu: lưu `Processing` kèm khóa chống trùng, gọi cổng, rồi lưu kết quả. Lúc lưu kết quả
+đọc giao dịch trước, dấu hủy sau. Mọi thay đổi khoản hoàn đều sửa dòng `payments` để khóa `xmin` phát hiện hai việc
+ghi cùng lúc; việc làm lại luôn dùng scope mới.
+
+payment-service không quay về bản cũ được khi đã có giao dịch `Cancelled`: bản cũ không đọc được giá trị này.
+
+---
+
 ## 5. Transactional Outbox — chi tiết
 
 ### Vấn đề
@@ -302,7 +317,7 @@ Mỗi service một schema riêng trong Postgres:
 | product | `catalog` | `products`, `categories` |
 | inventory | `inventory` | `stock_items`, `reservations`, `reservation_lines`, `stock_movements` |
 | order | `ordering` | `orders`, `order_lines` |
-| payment | `payment` | `payments`, `refunds` |
+| payment | `payment` | `payments`, `refunds`, `cancelled_orders` |
 | notification | `notification` | `notifications` |
 
 Mọi schema đều có thêm `outbox_messages` và `inbox_messages`.

@@ -20,7 +20,7 @@ dotnet tool restore      # khôi phục dotnet-ef từ .config/dotnet-tools.json
 ```powershell
 pwsh test.ps1                                          # toàn bộ, trên Windows
 pwsh test.ps1 -Service order --filter PlaceOrder       # một service, lọc theo tên
-                                                       # -Service: product, order, inventory, notification
+                                                       # -Service: product, order, inventory, notification, payment
 ```
 
 Script tự dựng một PostgreSQL tạm (cần bản cài ở `C:\Program Files\PostgreSQL\18\bin`, hoặc đặt `ECOM_PG_BIN`),
