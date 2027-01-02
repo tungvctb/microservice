@@ -6,6 +6,8 @@ public interface ICancelledOrderRepository
 {
     /// <summary>Luôn đọc từ DB, không lấy bản đang track.</summary>
     Task<CancelledOrder?> FindAsync(Guid orderId, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<Guid, string>> GetOrderNumbersAsync(IReadOnlyCollection<Guid> orderIds,
+        CancellationToken ct = default);
     void Add(CancelledOrder order);
 }
 

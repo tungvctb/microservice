@@ -7,7 +7,9 @@ namespace Payment.Domain.Repositories;
 public interface IPaymentGateway
 {
     Task<GatewayResult> ChargeAsync(GatewayChargeRequest request, CancellationToken ct = default);
-    Task<GatewayResult> RefundAsync(string transactionRef, decimal amount, CancellationToken ct = default);
+    /// <param name="idempotencyKey">Gọi lại cùng khóa thì cổng không trả tiền lần nữa, trả đúng kết quả cũ.</param>
+    Task<GatewayResult> RefundAsync(string transactionRef, decimal amount, string idempotencyKey,
+        CancellationToken ct = default);
 }
 
 public sealed record GatewayChargeRequest(

@@ -30,7 +30,10 @@ public sealed class PaymentIntegrationEventMapper : IIntegrationEventMapper
         {
             PaymentId = e.PaymentId,
             OrderId = e.OrderId,
+            CustomerId = e.CustomerId,
+            RefundId = e.RefundId,
             Amount = e.Amount,
+            Currency = e.Currency,
             Reason = e.Reason
         },
         PaymentRefundDueDomainEvent e => new PaymentRefundDueIntegrationEvent

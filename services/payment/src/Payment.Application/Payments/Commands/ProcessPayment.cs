@@ -47,6 +47,7 @@ internal sealed class ProcessPaymentHandler(
     IUnitOfWork unitOfWork,
     ICancelledOrderRepository cancelledOrders,
     CancelledOrderSettlement settlement,
+    PaymentDtoFactory dtos,
     ILogger<ProcessPaymentHandler> logger) : ICommandHandler<ProcessPaymentCommand, PaymentDto>
 {
     public async Task<Result<PaymentDto>> Handle(ProcessPaymentCommand command, CancellationToken ct)
@@ -67,7 +68,7 @@ internal sealed class ProcessPaymentHandler(
                 command.OrderId, existing.Id, existing.Status);
             // Đọc lại dấu hủy: lần trước có thể đã thu rồi dừng trước khi kịp ghi khoản cần hoàn
             var current = await settlement.SettleAsync(existing.OrderId, ct) ?? existing;
-            return Result.Success(current.ToDto());
+            return Result.Success(await dtos.CreateAsync(current, ct));
         }
 
         var payment = PaymentTransaction.Create(command.OrderId, command.CustomerId,
@@ -101,6 +102,6 @@ internal sealed class ProcessPaymentHandler(
     {
         await unitOfWork.SaveChangesAsync(CancellationToken.None);
         var settled = await settlement.SettleAsync(payment.OrderId, CancellationToken.None);
-        return Result.Success((settled ?? payment).ToDto());
+        return Result.Success(await dtos.CreateAsync(settled ?? payment, CancellationToken.None));
     }
 }

@@ -1,6 +1,7 @@
 using BuildingBlocks.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Payment.Application.Common;
+using Payment.Application.Payments.Commands;
 
 namespace Payment.Application;
 
@@ -10,6 +11,9 @@ public static class DependencyInjection
     {
         services.AddSingleton<FreshScope>();
         services.AddSingleton<CancelledOrderSettlement>();
+        services.AddSingleton<RefundOptions>();
+        services.AddScoped<RefundExecution>();
+        services.AddScoped<PaymentDtoFactory>();
         return services.AddCqrs(typeof(DependencyInjection).Assembly);
     }
 }

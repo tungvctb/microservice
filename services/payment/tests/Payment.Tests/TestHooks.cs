@@ -28,5 +28,8 @@ internal sealed class HookedCancelledOrders(CancelledOrderRepository inner, Test
         return found;
     }
 
+    public Task<IReadOnlyDictionary<Guid, string>> GetOrderNumbersAsync(IReadOnlyCollection<Guid> orderIds,
+        CancellationToken ct = default) => inner.GetOrderNumbersAsync(orderIds, ct);
+
     public void Add(CancelledOrder order) => inner.Add(order);
 }

@@ -6,6 +6,9 @@ namespace Payment.Domain.Entities;
 /// <summary>Một khoản hoàn. Chỉ <see cref="PaymentTransaction"/> được thêm hay đổi, để dòng cha luôn đổi theo.</summary>
 public sealed class Refund : Entity
 {
+    public const string NoAnswerReason = "Không nhận được trả lời từ cổng thanh toán.";
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(5);
+
     private Refund() { }
 
     public Guid PaymentId { get; private set; }
@@ -29,22 +32,94 @@ public sealed class Refund : Entity
     public bool HoldsMoney => Status is RefundStatus.Due or RefundStatus.Processing
                               || (Status == RefundStatus.Declined && Source != RefundSource.Manual);
 
+    /// <summary>Đã xong, không duyệt hay đóng được nữa.</summary>
+    public bool IsClosed => Status is RefundStatus.Succeeded or RefundStatus.NotCollected
+                            || (Status == RefundStatus.Declined && Source == RefundSource.Manual);
+
+    /// <summary>
+    /// Khoản đang hoàn được thử lại khi lần trước chưa rõ kết quả, hoặc lần thử gần nhất đã quá 5 phút.
+    /// </summary>
+    public bool CanRetry(DateTime now) => Status == RefundStatus.Processing
+        && (FailureReason is not null || LastAttemptAtUtc is null || now - LastAttemptAtUtc > RetryAfter);
+
     internal static Refund CreateDue(Guid paymentId, decimal amount, string currency, string reason,
-        RefundSource source)
+        RefundSource source) => new()
     {
-        var refund = Create(paymentId, amount, currency, reason);
-        refund.Status = RefundStatus.Due;
-        refund.Source = source;
-        refund.IdempotencyKey = NewKey();
-        return refund;
+        PaymentId = paymentId,
+        Amount = Money.Of(amount, currency),
+        Reason = reason,
+        Status = RefundStatus.Due,
+        Source = source,
+        IdempotencyKey = NewKey()
+    };
+
+    internal static Refund CreateManual(Guid paymentId, decimal amount, string currency, string reason) => new()
+    {
+        PaymentId = paymentId,
+        Amount = Money.Of(amount, currency),
+        Reason = reason,
+        Source = RefundSource.Manual,
+        IdempotencyKey = NewKey()
+    };
+
+    internal void StartAttempt(Guid? userId, string? email, DateTime now)
+    {
+        Status = RefundStatus.Processing;
+        FailureReason = null;
+        ApprovedBy = userId;
+        ApprovedByEmail = email;
+        ApprovedAtUtc = now;
+        LastAttemptAtUtc = now;
+        Touch();
+    }
+
+    internal void Succeed(string? gatewayRef, DateTime now)
+    {
+        Status = RefundStatus.Succeeded;
+        TransactionRef = gatewayRef;
+        FailureReason = null;
+        CompletedAtUtc = now;
+        Touch();
+    }
+
+    internal void Decline(string reason)
+    {
+        Status = RefundStatus.Declined;
+        FailureReason = Truncate(reason);
+        IdempotencyKey = NewKey();
+        Touch();
+    }
+
+    internal void BecomeDue(string reason)
+    {
+        Decline(reason);
+        Status = RefundStatus.Due;
+        Source = RefundSource.ManualDue;
+    }
+
+    internal void MarkUnconfirmed()
+    {
+        FailureReason = NoAnswerReason;
+        Touch();
+    }
+
+    internal void RecordDecision(string note, Guid? userId, string? email, DateTime now)
+    {
+        Note = note;
+        ApprovedBy = userId;
+        ApprovedByEmail = email;
+        ApprovedAtUtc = now;
+        Touch();
+    }
+
+    internal void CloseAsNotCollected(DateTime now)
+    {
+        Status = RefundStatus.NotCollected;
+        CompletedAtUtc = now;
+        Touch();
     }
 
     private static string NewKey() => $"rf-{Guid.NewGuid():N}";
 
-    internal static Refund Create(Guid paymentId, decimal amount, string currency, string reason) => new()
-    {
-        PaymentId = paymentId,
-        Amount = Money.Of(amount, currency),
-        Reason = reason
-    };
+    private static string Truncate(string value) => value.Length <= 500 ? value : value[..500];
 }

@@ -6,7 +6,10 @@ using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using BuildingBlocks.Core.Abstractions;
 using Payment.Application;
+using Payment.Application.Common;
+using Payment.Application.Payments.Commands;
 using Payment.Domain.Entities;
 using Payment.Domain.Enums;
 using Payment.Domain.Repositories;
@@ -31,6 +34,8 @@ public static class PaymentTestHost
                 services.AddSingleton<FakePaymentGateway>();
                 services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
                 services.AddSingleton<TestHooks>();
+                services.AddSingleton<TestClock>();
+                services.AddSingleton<IDateTimeProvider>(sp => sp.GetRequiredService<TestClock>());
                 services.AddScoped<ICancelledOrderRepository>(sp => new HookedCancelledOrders(
                     ActivatorUtilities.CreateInstance<CancelledOrderRepository>(sp),
                     sp.GetRequiredService<TestHooks>()));
@@ -64,7 +69,51 @@ public static class PaymentTestHost
         host.ResetDoubles();
         host.Gateway().Reset();
         host.Hooks().Reset();
+        host.Clock().Reset();
+        host.Services.GetRequiredService<RefundOptions>().GatewayTimeout = TimeSpan.FromSeconds(60);
     }
+
+    public static TestClock Clock(this ServiceTestHost<PaymentDbContext> host) =>
+        host.Services.GetRequiredService<TestClock>();
+
+    public static Task<Result<PaymentDto>> RefundAsync(this ServiceTestHost<PaymentDbContext> host,
+        Guid paymentId, decimal amount, decimal? expected = null, string reason = "Giao thiếu một món") =>
+        host.SendAsync(new RefundPaymentCommand(paymentId, amount, reason, expected));
+
+    public static Task<Result<PaymentDto>> ApproveAsync(this ServiceTestHost<PaymentDbContext> host,
+        Guid paymentId, Guid refundId) => host.SendAsync(new ApproveRefundCommand(paymentId, refundId));
+
+    public static Task<Result<PaymentDto>> CloseCodAsync(this ServiceTestHost<PaymentDbContext> host,
+        Guid paymentId, Guid refundId, CodCloseOutcome outcome, string? note = "Trả tiền mặt tại shop") =>
+        host.SendAsync(new CloseCodRefundCommand(paymentId, refundId, outcome, note));
+
+    /// <summary>Đơn đã thu tiền rồi hủy: có một khoản "cần hoàn". Người đang gọi là Manager.</summary>
+    public static async Task<(OrderPlacedIntegrationEvent Order, Guid PaymentId, Guid RefundId)> CancelledPaidAsync(
+        this ServiceTestHost<PaymentDbContext> host, PaymentMethod method = PaymentMethod.CreditCard)
+    {
+        var (order, payment) = await host.PlaceAsync(method);
+        host.SignInAsStaff();
+        if (method == PaymentMethod.Cod)
+            DomainAssert.Succeeded(await host.SendAsync(new CapturePaymentCommand(payment.Id)));
+        await host.DeliverAsync(Cancel(order));
+        var refund = (await host.PaymentAsync(order.OrderId))!.Refunds.Single();
+        return (order, payment.Id, refund.Id);
+    }
+
+    public static async Task<Refund> RefundRowAsync(this ServiceTestHost<PaymentDbContext> host, Guid refundId) =>
+        await host.WithDbAsync(db => db.Refunds.AsNoTracking().SingleAsync(r => r.Id == refundId));
+
+    /// <summary>Như service dừng ngay sau khi lưu "đang hoàn", trước khi có kết quả của cổng.</summary>
+    public static Task StopAfterStartingAsync(this ServiceTestHost<PaymentDbContext> host, Guid paymentId,
+        Guid refundId) => host.WithDbAsync(async db =>
+    {
+        var payment = await db.Payments.Include(p => p.Refunds).SingleAsync(p => p.Id == paymentId);
+        payment.StartRefundAttempt(payment.Refunds.Single(r => r.Id == refundId), null, null, host.Clock().UtcNow);
+        await db.SaveChangesAsync();
+    });
+
+    public static async Task<int> CountEventsAsync(this ServiceTestHost<PaymentDbContext> host, Guid orderId,
+        string eventType) => (await host.EventTypesAsync(orderId)).Count(t => t == eventType);
 
     /// <summary>Gửi command với token của request, để thử trường hợp người gọi ngắt kết nối.</summary>
     public static async Task<Result<T>> SendAsync<T>(this ServiceTestHost<PaymentDbContext> host,

@@ -2,6 +2,7 @@ using BuildingBlocks.Core.Pagination;
 using BuildingBlocks.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Payment.Domain.Entities;
+using Payment.Domain.Enums;
 using Payment.Domain.Repositories;
 
 namespace Payment.Infrastructure.Persistence.Repositories;
@@ -27,7 +28,11 @@ public sealed class PaymentRepository(PaymentDbContext db) : IPaymentRepository
             .WhereIf(filter.Status.HasValue, p => p.Status == filter.Status!.Value)
             .WhereIf(filter.Method.HasValue, p => p.Method == filter.Method!.Value)
             .WhereIf(filter.FromUtc.HasValue, p => p.CreatedAtUtc >= filter.FromUtc!.Value)
-            .WhereIf(filter.ToUtc.HasValue, p => p.CreatedAtUtc <= filter.ToUtc!.Value);
+            .WhereIf(filter.ToUtc.HasValue, p => p.CreatedAtUtc <= filter.ToUtc!.Value)
+            // Cùng điều kiện với Refund.HoldsMoney
+            .WhereIf(filter.NeedsRefund, p => p.Refunds.Any(r => r.Status == RefundStatus.Due
+                || r.Status == RefundStatus.Processing
+                || (r.Status == RefundStatus.Declined && r.Source != RefundSource.Manual)));
 
         return await query.OrderByDescending(p => p.CreatedAtUtc).ToPagedResultAsync(filter, ct);
     }
