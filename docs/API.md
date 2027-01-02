@@ -194,12 +194,26 @@ Pending → AwaitingPayment → Confirmed → Shipped → Completed
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| GET | `/api/notifications` | Đăng nhập | Thông báo của tôi + broadcast. Query: `isRead`, `severity`, phân trang |
+| GET | `/api/notifications` | Đăng nhập | Thông báo của tôi, của vai trò mình và broadcast. Query: `isRead`, `severity`, phân trang |
 | GET | `/api/notifications/unread-count` | Đăng nhập | Số chưa đọc |
 | POST | `/api/notifications/{id}/read` | Đăng nhập | Đánh dấu đã đọc |
 | POST | `/api/notifications/read-all` | Đăng nhập | Đánh dấu tất cả |
 | DELETE | `/api/notifications/{id}` | Chủ sở hữu | Xóa |
-| POST | `/api/notifications` | Admin, Manager | Gửi thủ công (có thể nhắm theo vai trò) |
+| POST | `/api/notifications` | Admin, Manager | Gửi thủ công (`targetRole` tùy chọn, tối đa 50 ký tự) |
+
+**Ai thấy một thông báo:** có `recipientId` thì chỉ người đó; không có mà có `targetRole` thì mọi người có vai trò đó;
+không có cả hai thì mọi người. Luật này áp cho danh sách, số chưa đọc, đánh dấu đã đọc (sai vai trò trả 403
+`notification.forbidden`) và `read-all`. Trạng thái đã đọc của thông báo theo vai trò dùng chung cho cả vai trò.
+`read-all` không đụng thông báo gửi mọi người. Xóa chỉ áp cho thông báo gửi riêng.
+
+`recipientId`, `targetRole` là null thì không có mặt trong JSON của API.
+
+| Thông báo | Nhận | `link` |
+|---|---|---|
+| Có khoản cần hoàn tiền (`payment.refund_due`) | vai trò `Manager` | `/payments?needsRefund=true` |
+| Đã hoàn tiền (`payment.refunded`) | khách của đơn | `/orders/{orderId}` |
+
+`metadata` của hai thông báo này có `orderId`.
 
 ### SignalR Hub
 
@@ -211,6 +225,9 @@ ws://localhost:5000/hubs/notifications?access_token=<jwt>
 |---|---|
 | `ReceiveNotification` | Object `AppNotification` đầy đủ |
 | `UnreadCountChanged` | `number` |
+
+Con số của `UnreadCountChanged`, và số của gRPC `GetUnreadCount`, được tính khi không biết vai trò của người nhận
+hoặc chỉ là ảnh chụp lúc gửi: client nên coi đó là tín hiệu để tải lại `/api/notifications/unread-count`.
 
 | Method gọi lên server | Trả về |
 |---|---|

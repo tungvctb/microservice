@@ -271,6 +271,10 @@ Mỗi client khi kết nối được thêm vào:
 - `user:{userId}` — thông báo cá nhân,
 - `role:{role}` — cảnh báo vận hành (ví dụ hàng sắp hết chỉ gửi cho `role:Manager`).
 
+Vai trò nhận cũng được lưu ở cột `notifications.target_role`, nên lúc đọc lại từ API vẫn chỉ đúng vai trò thấy.
+notification-service nghe `payment.refund_due` (báo `Manager`) và `payment.refunded` (báo khách; message không có
+`customerId` thì bỏ qua).
+
 ### Token qua WebSocket
 
 WebSocket không gửi được header `Authorization`. SignalR đặt token vào query string, phía server

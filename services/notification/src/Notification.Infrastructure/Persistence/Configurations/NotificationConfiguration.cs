@@ -16,6 +16,7 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.RecipientId).HasColumnName("recipient_id");
+        builder.Property(x => x.TargetRole).HasColumnName("target_role").HasMaxLength(50);
         builder.Property(x => x.Title).HasColumnName("title").HasMaxLength(200).IsRequired();
         builder.Property(x => x.Body).HasColumnName("body").HasMaxLength(1000).IsRequired();
         builder.Property(x => x.Severity).HasColumnName("severity").HasConversion<string>().HasMaxLength(20);

@@ -103,6 +103,65 @@ public sealed class PaymentFailedNotificationHandler(IDispatcher dispatcher)
             }), ct);
 }
 
+public sealed class PaymentRefundDueNotificationHandler(IDispatcher dispatcher)
+    : IIntegrationEventHandler<PaymentRefundDueIntegrationEvent>
+{
+    public Task HandleAsync(PaymentRefundDueIntegrationEvent @event, CancellationToken ct) =>
+        dispatcher.Send(new CreateNotificationCommand(
+            RecipientId: null,
+            Title: "Có khoản cần hoàn tiền",
+            Body: $"Đơn {@event.OrderNumber} đã hủy, cần hoàn {RefundMoney.Format(@event.Amount, @event.Currency)}.",
+            Severity: NotificationSeverity.Warning,
+            Link: "/payments?needsRefund=true",
+            Metadata: new Dictionary<string, string>
+            {
+                ["orderId"] = @event.OrderId.ToString(),
+                ["orderNumber"] = @event.OrderNumber,
+                ["paymentId"] = @event.PaymentId.ToString(),
+                ["refundId"] = @event.RefundId.ToString(),
+                ["event"] = @event.EventType
+            },
+            TargetRole: "Manager"), ct);
+}
+
+public sealed class PaymentRefundedNotificationHandler(IDispatcher dispatcher)
+    : IIntegrationEventHandler<PaymentRefundedIntegrationEvent>
+{
+    public Task HandleAsync(PaymentRefundedIntegrationEvent @event, CancellationToken ct)
+    {
+        // Không biết khách là ai thì bỏ qua: gửi đi sẽ thành thông báo không ai đọc được.
+        if (@event.CustomerId == Guid.Empty) return Task.CompletedTask;
+
+        return dispatcher.Send(new CreateNotificationCommand(
+            RecipientId: @event.CustomerId,
+            Title: "Đã hoàn tiền",
+            Body: $"Shop đã hoàn {RefundMoney.Format(@event.Amount, @event.Currency)} cho đơn hàng của bạn.",
+            Severity: NotificationSeverity.Success,
+            Link: $"/orders/{@event.OrderId}",
+            Metadata: new Dictionary<string, string>
+            {
+                ["orderId"] = @event.OrderId.ToString(),
+                ["paymentId"] = @event.PaymentId.ToString(),
+                ["refundId"] = @event.RefundId.ToString(),
+                ["event"] = @event.EventType
+            }), ct);
+    }
+}
+
+/// <summary>Số tiền kiểu Việt Nam trong thông báo hoàn tiền: "350.000 ₫", "350.000 USD".</summary>
+internal static class RefundMoney
+{
+    // InvariantGlobalization đang bật nên không dùng được CultureInfo("vi-VN").
+    private static readonly NumberFormatInfo Vietnamese = new()
+    {
+        NumberGroupSeparator = ".",
+        NumberDecimalSeparator = ","
+    };
+
+    public static string Format(decimal amount, string currency) =>
+        $"{amount.ToString("#,##0.##", Vietnamese)} {(currency == "VND" ? "₫" : currency)}";
+}
+
 /// <summary>Cảnh báo tồn kho thấp gửi cho nhóm quản trị, không gửi cho khách.</summary>
 public sealed class LowStockNotificationHandler(IDispatcher dispatcher)
     : IIntegrationEventHandler<LowStockDetectedIntegrationEvent>

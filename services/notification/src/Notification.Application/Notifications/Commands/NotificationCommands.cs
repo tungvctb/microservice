@@ -28,6 +28,7 @@ public sealed class CreateNotificationValidator : AbstractValidator<CreateNotifi
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Body).NotEmpty().MaximumLength(1000);
+        RuleFor(x => x.TargetRole).MaximumLength(50);
     }
 }
 
@@ -44,7 +45,7 @@ internal sealed class CreateNotificationHandler(
     public async Task<Result<NotificationDto>> Handle(CreateNotificationCommand command, CancellationToken ct)
     {
         var notification = NotificationMessage.Create(command.RecipientId, command.Title, command.Body,
-            command.Severity, command.Link, command.Metadata);
+            command.Severity, command.Link, command.Metadata, targetRole: command.TargetRole);
 
         notifications.Add(notification);
         await unitOfWork.SaveChangesAsync(ct);
@@ -57,12 +58,12 @@ internal sealed class CreateNotificationHandler(
             {
                 await realtime.PushToUserAsync(command.RecipientId.Value, dto, ct);
 
-                var unread = await notifications.CountUnreadAsync(command.RecipientId.Value, ct);
+                var unread = await notifications.CountUnreadAsync(command.RecipientId.Value, Array.Empty<string>(), ct);
                 await realtime.PushUnreadCountAsync(command.RecipientId.Value, unread, ct);
             }
-            else if (!string.IsNullOrEmpty(command.TargetRole))
+            else if (notification.TargetRole is not null)
             {
-                await realtime.PushToRoleAsync(command.TargetRole, dto, ct);
+                await realtime.PushToRoleAsync(notification.TargetRole, dto, ct);
             }
             else
             {
@@ -95,13 +96,13 @@ internal sealed class MarkNotificationReadHandler(
         if (notification is null)
             return Result.Failure<NotificationDto>(NotificationErrors.NotFound(command.Id));
 
-        if (notification.RecipientId is not null && notification.RecipientId != currentUser.UserId)
+        if (!notification.IsVisibleTo(currentUser.UserId.Value, currentUser.Roles))
             return Result.Failure<NotificationDto>(NotificationErrors.Forbidden);
 
         notification.MarkAsRead();
         await unitOfWork.SaveChangesAsync(ct);
 
-        var unread = await notifications.CountUnreadAsync(currentUser.UserId.Value, ct);
+        var unread = await notifications.CountUnreadAsync(currentUser.UserId.Value, currentUser.Roles, ct);
         await realtime.PushUnreadCountAsync(currentUser.UserId.Value, unread, ct);
 
         return Result.Success(notification.ToDto());
@@ -118,8 +119,9 @@ internal sealed class MarkAllNotificationsReadHandler(
     {
         if (currentUser.UserId is null) return Result.Failure<int>(NotificationErrors.Unauthenticated);
 
-        var count = await notifications.MarkAllAsReadAsync(currentUser.UserId.Value, ct);
-        await realtime.PushUnreadCountAsync(currentUser.UserId.Value, 0, ct);
+        var count = await notifications.MarkAllAsReadAsync(currentUser.UserId.Value, currentUser.Roles, ct);
+        var unread = await notifications.CountUnreadAsync(currentUser.UserId.Value, currentUser.Roles, ct);
+        await realtime.PushUnreadCountAsync(currentUser.UserId.Value, unread, ct);
 
         return Result.Success(count);
     }

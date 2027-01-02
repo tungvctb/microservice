@@ -209,6 +209,7 @@ export type NotificationSeverity = 'Info' | 'Success' | 'Warning' | 'Error'
 export interface AppNotification {
   id: string
   recipientId?: string | null
+  targetRole?: string | null
   title: string
   body: string
   severity: NotificationSeverity

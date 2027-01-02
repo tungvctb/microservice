@@ -21,6 +21,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Contracts", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Infrastructure", "..\..\shared\BuildingBlocks\BuildingBlocks.Infrastructure\BuildingBlocks.Infrastructure.csproj", "{DCD47FD6-A693-4AD8-9794-A2CFBFEBC101}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Notification.Tests", "tests\Notification.Tests\Notification.Tests.csproj", "{A2A31505-33EF-40C4-88C4-2C342FCCD894}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Testing", "..\..\shared\BuildingBlocks\BuildingBlocks.Testing\BuildingBlocks.Testing.csproj", "{5CF15C31-09EB-4FAE-96A2-62D1D4486902}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -62,11 +68,21 @@ Global
 		{DCD47FD6-A693-4AD8-9794-A2CFBFEBC101}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DCD47FD6-A693-4AD8-9794-A2CFBFEBC101}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DCD47FD6-A693-4AD8-9794-A2CFBFEBC101}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A2A31505-33EF-40C4-88C4-2C342FCCD894}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A2A31505-33EF-40C4-88C4-2C342FCCD894}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A2A31505-33EF-40C4-88C4-2C342FCCD894}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A2A31505-33EF-40C4-88C4-2C342FCCD894}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5CF15C31-09EB-4FAE-96A2-62D1D4486902}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5CF15C31-09EB-4FAE-96A2-62D1D4486902}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5CF15C31-09EB-4FAE-96A2-62D1D4486902}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5CF15C31-09EB-4FAE-96A2-62D1D4486902}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{4AEBDF1C-AA58-42DD-AB82-753974E8EBDC} = {94752281-2025-4BA9-9E48-7D2803B47C74}
 		{EE4E6D6B-0337-4CE6-B641-CF4948639B29} = {94752281-2025-4BA9-9E48-7D2803B47C74}
 		{65889C7B-F4CB-4144-988F-8A0476624436} = {94752281-2025-4BA9-9E48-7D2803B47C74}
 		{0B1D6677-EB52-4117-B33C-63AF22FA86CE} = {94752281-2025-4BA9-9E48-7D2803B47C74}
+		{A2A31505-33EF-40C4-88C4-2C342FCCD894} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{5CF15C31-09EB-4FAE-96A2-62D1D4486902} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
