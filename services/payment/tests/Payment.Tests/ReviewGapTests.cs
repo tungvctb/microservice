@@ -1,4 +1,5 @@
 using BuildingBlocks.Contracts.IntegrationEvents;
+using BuildingBlocks.Core.Exceptions;
 using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
 using Microsoft.AspNetCore.Http;
@@ -181,6 +182,38 @@ public sealed class ReviewGapTests : IClassFixture<PaymentFixture>
 
         DomainAssert.Failed(result, "payment.refund_unconfirmed", ErrorType.Conflict);
         Assert.Equal(RefundStatus.Processing, (await _host.PaymentAsync(payment.OrderId))!.Refunds.Single().Status);
+    }
+
+    [Fact]
+    public async Task Khong_danh_dau_that_bai_duoc_giao_dich_da_hoan_mot_phan()
+    {
+        var (order, payment) = await _host.PlaceAsync();
+        _host.SignInAsStaff();
+        DomainAssert.Succeeded(await _host.RefundAsync(payment.Id, 100_000m));
+
+        await Assert.ThrowsAsync<DomainException>(() => _host.SendAsync(new FailPaymentCommand(payment.Id, "x")));
+
+        Assert.Equal(PaymentStatus.PartiallyRefunded, (await _host.PaymentAsync(order.OrderId))!.Status);
+        Assert.Equal(0, await _host.CountEventsAsync(order.OrderId, "payment.failed"));
+    }
+
+    [Fact]
+    public async Task Bao_hoan_tien_di_theo_chu_giao_dich_khong_theo_khach_ghi_tren_don_huy()
+    {
+        var (order, payment) = await _host.PlaceAsync();
+        _host.SignInAsStaff();
+        // Nhân viên nhập nhầm khách: dấu đơn hủy mang mã khách khác với giao dịch
+        var other = Guid.NewGuid();
+        await _host.DeliverAsync(Cancel(order) with { CustomerId = other });
+        var refundId = (await _host.PaymentAsync(order.OrderId))!.Refunds.Single().Id;
+
+        DomainAssert.Succeeded(await _host.ApproveAsync(payment.Id, refundId));
+
+        var marker = await _host.WithDbAsync(db => db.CancelledOrders.SingleAsync(o => o.OrderId == order.OrderId));
+        Assert.Equal(other, marker.CustomerId);
+        var refunded = (await _host.OutboxForAsync(order.OrderId)).Single(m => m.EventType == "payment.refunded")
+            .ReadAs<PaymentRefundedIntegrationEvent>();
+        Assert.Equal(order.CustomerId, refunded.CustomerId);
     }
 
     [Fact]
