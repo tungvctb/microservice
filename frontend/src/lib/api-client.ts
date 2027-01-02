@@ -64,11 +64,15 @@ export const apiSession = {
   beginLogout() {
     loggingOut = true
   },
-  /** Kết thúc phiên phía client: bỏ token và mọi việc đang chờ của phiên cũ. */
-  end() {
+  /** Bỏ kết quả của mọi việc đang chờ; token trong máy giữ nguyên. */
+  abandonPending() {
     sessionId += 1
     loggingOut = false
     refreshPromise = null
+  },
+  /** Kết thúc phiên phía client: bỏ token và mọi việc đang chờ của phiên cũ. */
+  end() {
+    this.abandonPending()
     tokenStore.clear()
   },
 }
@@ -119,9 +123,11 @@ async function refreshAccessToken(): Promise<string> {
       throw new ApiException(data.error?.code ?? 'auth.refresh_failed', 'Không làm mới được phiên.')
     }
 
-    if (session !== sessionId || !sameRefreshToken(refreshToken)) throw staleSession()
+    if (!sameRefreshToken(refreshToken)) throw staleSession()
 
+    // Máy còn đúng token đã gửi thì vẫn lưu token mới: máy chủ đã bỏ token cũ.
     tokenStore.save(data.data)
+    if (session !== sessionId) throw staleSession()
     return data.data.accessToken
   } catch (error) {
     // Máy không còn refresh token thì không có gì để giữ lại: vẫn đưa về trang đăng nhập.

@@ -52,6 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const startSession = useCallback(async (url: string, body: unknown) => {
     const attempt = ++signInAttempt.current
+    // Người dùng đã chọn đăng nhập: bỏ lần khôi phục phiên đang chờ, dù nó thành công hay lỗi,
+    // không thì nó đưa vào app bằng tài khoản cũ và hủy lần đăng nhập này.
+    apiSession.abandonPending()
+    setLoading(false)
     const result = await api.post<AuthResult>(url, body)
     // Ném lỗi để trang đã rời đi không tự chuyển hướng tiếp.
     if (attempt !== signInAttempt.current) throw new Error('Lần đăng nhập này đã bị bỏ.')
