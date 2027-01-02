@@ -39,6 +39,8 @@ public static class PaymentTestHost
                 services.AddScoped<ICancelledOrderRepository>(sp => new HookedCancelledOrders(
                     ActivatorUtilities.CreateInstance<CancelledOrderRepository>(sp),
                     sp.GetRequiredService<TestHooks>()));
+                services.AddScoped<IUnitOfWork>(sp => new HookedUnitOfWork(
+                    sp.GetRequiredService<PaymentDbContext>(), sp.GetRequiredService<TestHooks>()));
                 configure?.Invoke(services);
             }
         };

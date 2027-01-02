@@ -28,10 +28,9 @@ public sealed class RefundExecution(
         var answer = await CallGatewayAsync(payment.TransactionRef!, refund.Amount.Amount, key);
 
         PaymentTransaction saved;
-        bool applied;
         try
         {
-            (saved, applied) = await fresh.RunAsync(async services =>
+            saved = await fresh.RunAsync(async services =>
             {
                 // Đọc giao dịch TRƯỚC, dấu hủy SAU: đọc ngược lại mà việc hủy chen vào giữa thì cầm phiên bản mới
                 // của dòng, lưu "bị từ chối" không gặp ghi trùng và mất khoản cần hoàn
@@ -40,7 +39,7 @@ public sealed class RefundExecution(
                 var target = current.Refunds.Single(r => r.Id == refund.Id);
 
                 // Lần gọi khác đã ghi kết quả, hoặc khóa đã đổi: không cộng tiền hai lần
-                if (target.Status != RefundStatus.Processing || target.IdempotencyKey != key) return (current, false);
+                if (target.Status != RefundStatus.Processing || target.IdempotencyKey != key) return current;
 
                 if (answer is null)
                 {
@@ -54,11 +53,11 @@ public sealed class RefundExecution(
                 {
                     var marker = await services.GetRequiredService<ICancelledOrderRepository>()
                         .FindAsync(current.OrderId, CancellationToken.None);
-                    current.DeclineRefund(target, DeclineReason(answer), marker?.OrderNumber);
+                    current.DeclineRefund(target, answer.FailureReason ?? DefaultDeclineReason, marker?.OrderNumber);
                 }
 
                 await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None);
-                return (current, true);
+                return current;
             });
         }
         catch (Exception ex)
@@ -68,14 +67,20 @@ public sealed class RefundExecution(
             return Result.Failure<PaymentDto>(PaymentErrors.RefundUnconfirmed);
         }
 
-        if (applied && answer is null) return Result.Failure<PaymentDto>(PaymentErrors.RefundUnconfirmed);
-        if (applied && !answer!.Success)
-            return Result.Failure<PaymentDto>(PaymentErrors.GatewayDeclined(DeclineReason(answer)));
-
-        return Result.Success(await dtos.CreateAsync(saved, CancellationToken.None));
+        // Trả lời theo trạng thái đã lưu, không theo câu trả lời của lần gọi này: khoản có thể đã có kết quả
+        // từ trước (lưu xong mà mất phản hồi, hoặc lần gọi khác ghi trước)
+        var outcome = saved.Refunds.Single(r => r.Id == refund.Id);
+        return outcome.Status switch
+        {
+            RefundStatus.Succeeded => Result.Success(await dtos.CreateAsync(saved, CancellationToken.None)),
+            // "Due" ở đây là lệnh hoàn tay bị từ chối khi đơn đã hủy
+            RefundStatus.Declined or RefundStatus.Due => Result.Failure<PaymentDto>(
+                PaymentErrors.GatewayDeclined(outcome.FailureReason ?? DefaultDeclineReason)),
+            _ => Result.Failure<PaymentDto>(PaymentErrors.RefundUnconfirmed)
+        };
     }
 
-    private static string DeclineReason(GatewayResult answer) => answer.FailureReason ?? "Hoàn tiền thất bại.";
+    private const string DefaultDeclineReason = "Hoàn tiền thất bại.";
 
     /// <returns>null khi không rõ cổng đã hoàn hay chưa.</returns>
     private async Task<GatewayResult?> CallGatewayAsync(string transactionRef, decimal amount, string key)
