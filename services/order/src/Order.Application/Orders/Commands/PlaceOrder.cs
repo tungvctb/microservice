@@ -43,6 +43,11 @@ public sealed class PlaceOrderValidator : AbstractValidator<PlaceOrderCommand>
             .WithMessage("Số điện thoại không hợp lệ.");
         RuleFor(x => x.ShippingAddress.Street).NotEmpty().MaximumLength(300);
         RuleFor(x => x.ShippingAddress.City).NotEmpty().MaximumLength(100);
+        // Khớp độ dài cột trong OrderConfigurations: phải chặn ở đây, trước khi giữ hàng
+        RuleFor(x => x.ShippingAddress.Ward).MaximumLength(100).WithMessage("Phường, xã tối đa 100 ký tự.");
+        RuleFor(x => x.ShippingAddress.District).MaximumLength(100).WithMessage("Quận, huyện tối đa 100 ký tự.");
+        RuleFor(x => x.ShippingAddress.Note).MaximumLength(300).WithMessage("Ghi chú tối đa 300 ký tự.");
+        RuleFor(x => x.CustomerEmail).MaximumLength(200).WithMessage("Email tối đa 200 ký tự.");
     }
 }
 
