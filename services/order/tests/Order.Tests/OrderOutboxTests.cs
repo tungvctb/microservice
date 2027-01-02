@@ -279,6 +279,49 @@ public sealed class OrderOutboxTests
         Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(2.9), $"Ba lần thử chỉ mất {watch.Elapsed}");
     }
 
+    /// <summary>Giờ hệ thống chỉnh được, còn GetTimestamp() vẫn đếm theo đồng hồ chạy máy.</summary>
+    private sealed class AdjustableClock : TimeProvider
+    {
+        private long _offsetTicks;
+
+        public void Adjust(TimeSpan by) => Interlocked.Add(ref _offsetTicks, by.Ticks);
+
+        public override DateTimeOffset GetUtcNow() =>
+            base.GetUtcNow().AddTicks(Interlocked.Read(ref _offsetTicks));
+    }
+
+    [Fact]
+    public async Task Gio_he_thong_nhay_toi_giua_luc_cho_thi_van_cho_du_thoi_gian()
+    {
+        var clock = new AdjustableClock();
+        await using var host = await OrderTestHost.StartAsync(clock: clock);
+        var a = (await host.PlaceOrderAsync()).Id;
+        host.Bus.FailFor(a.ToString());
+
+        var watch = Stopwatch.StartNew();
+        await using var processor = await host.StartBackgroundAsync<OutboxProcessor<OrderDbContext>>();
+        await UntilAsync(host, async () => (await host.OutboxForAsync(a))[0].RetryCount >= 2, "thử hai lần");
+        clock.Adjust(TimeSpan.FromSeconds(2));
+        await UntilAsync(host, async () => (await host.OutboxForAsync(a))[0].RetryCount >= 3, "thử ba lần");
+
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(2.9), $"Ba lần thử chỉ mất {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Gio_he_thong_lui_mot_gio_thi_lan_thu_ke_tiep_van_dung_han()
+    {
+        var clock = new AdjustableClock();
+        await using var host = await OrderTestHost.StartAsync(clock: clock);
+        var a = (await host.PlaceOrderAsync()).Id;
+        host.Bus.FailFor(a.ToString());
+
+        await using var processor = await host.StartBackgroundAsync<OutboxProcessor<OrderDbContext>>();
+        await UntilAsync(host, async () => (await host.OutboxForAsync(a))[0].RetryCount >= 1, "thử lần đầu");
+        clock.Adjust(TimeSpan.FromHours(-1));
+
+        await UntilAsync(host, async () => (await host.OutboxForAsync(a))[0].RetryCount >= 2, "thử lại dù giờ hệ thống lùi");
+    }
+
     [Fact]
     public async Task So_lan_thu_rat_lon_khong_lam_tran_so_khi_tinh_thoi_gian_cho()
     {

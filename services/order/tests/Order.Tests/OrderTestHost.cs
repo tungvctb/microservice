@@ -118,7 +118,8 @@ public sealed class FakeInventoryGateway : IInventoryGateway
 /// </summary>
 public static class OrderTestHost
 {
-    public static Task<ServiceTestHost<OrderDbContext>> StartAsync(Action<ServiceTestHostOptions>? configure = null)
+    public static Task<ServiceTestHost<OrderDbContext>> StartAsync(Action<ServiceTestHostOptions>? configure = null,
+        TimeProvider? clock = null)
     {
         var options = new ServiceTestHostOptions
         {
@@ -134,6 +135,8 @@ public static class OrderTestHost
                     RecordingHandler<PaymentSucceededIntegrationEvent>>();
                 services.AddScoped<IIntegrationEventHandler<PaymentFailedIntegrationEvent>,
                     RecordingHandler<PaymentFailedIntegrationEvent>>();
+
+                if (clock is not null) services.AddSingleton(clock);
             }
         };
 

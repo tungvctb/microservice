@@ -30,13 +30,15 @@ public sealed class OutboxOptions
 public sealed class OutboxProcessor<TContext>(
     IServiceScopeFactory scopeFactory,
     IOptions<OutboxOptions> options,
-    ILogger<OutboxProcessor<TContext>> logger) : BackgroundService
+    ILogger<OutboxProcessor<TContext>> logger,
+    TimeProvider timeProvider) : BackgroundService
     where TContext : DbContext, IIntegrationDbContext
 {
     private readonly OutboxOptions _options = options.Value;
 
-    // AggregateId đang chờ thử lại -> giờ được thử. Chỉ giữ trong bộ nhớ: khởi động lại thì thử ngay.
-    private readonly Dictionary<string, DateTime> _retryAfter = new();
+    // AggregateId đang chờ thử lại -> mốc lúc gửi lỗi và thời gian phải chờ. Chỉ giữ trong bộ nhớ: khởi động lại
+    // thì thử ngay. Mốc lấy bằng GetTimestamp() nên giờ hệ thống bị chỉnh cũng không làm thử sớm hay muộn.
+    private readonly Dictionary<string, (long FailedAt, TimeSpan Delay)> _retryAfter = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -69,9 +71,8 @@ public sealed class OutboxProcessor<TContext>(
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
         var bus = scope.ServiceProvider.GetRequiredService<IEventBus>();
 
-        var now = DateTime.UtcNow;
-        foreach (var (aggregateId, retryAt) in _retryAfter)
-            if (retryAt <= now) _retryAfter.Remove(aggregateId);
+        foreach (var (aggregateId, retry) in _retryAfter)
+            if (timeProvider.GetElapsedTime(retry.FailedAt) >= retry.Delay) _retryAfter.Remove(aggregateId);
         var waiting = _retryAfter.Keys.ToList();
 
         // Loại aggregate đang chờ trước khi lấy batch, để dòng lỗi không chiếm hết lượt của aggregate khác
@@ -113,7 +114,7 @@ public sealed class OutboxProcessor<TContext>(
 
                 message.RetryCount++;
                 message.Error = reason;
-                _retryAfter[message.AggregateId] = DateTime.UtcNow + RetryDelay(message.RetryCount);
+                _retryAfter[message.AggregateId] = (timeProvider.GetTimestamp(), RetryDelay(message.RetryCount));
 
                 var level = message.RetryCount >= _options.MaxRetryCount ? LogLevel.Error : LogLevel.Warning;
                 logger.Log(level, ex,
