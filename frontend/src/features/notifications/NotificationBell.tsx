@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { notificationApi } from './notification-api'
 import { useNotificationHub } from './use-notification-hub'
 import { useToast } from '@/components/ui/Toast'
+import { useAuth } from '@/features/auth/auth-context'
 import { formatRelative } from '@/lib/format'
 import type { AppNotification, NotificationSeverity } from '@/lib/types'
 
@@ -21,10 +22,12 @@ export function NotificationBell() {
   const containerRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
   const toast = useToast()
+  const userId = useAuth().user?.id
 
   // Thông báo realtime nổi lên dạng toast ngay cả khi panel đang đóng.
   const { connected } = useNotificationHub({
     enabled: true,
+    userId,
     onNotification: (notification: AppNotification) => {
       const tone = notification.severity === 'Error' ? 'error'
         : notification.severity === 'Warning' ? 'warning'

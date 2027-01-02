@@ -177,13 +177,52 @@ Pending → AwaitingPayment → Confirmed → Shipped → Completed
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| GET | `/api/payments` | Đăng nhập | Query: `orderId`, `customerId`, `status`, `method`, phân trang |
+| GET | `/api/payments` | Đăng nhập | Query: `orderId`, `customerId`, `status`, `method`, `needsRefund`, phân trang |
 | GET | `/api/payments/{id}` | Đăng nhập | Chi tiết + lịch sử hoàn tiền |
 | GET | `/api/payments/order/{orderId}` | Đăng nhập | Giao dịch của 1 đơn |
 | POST | `/api/payments` | Đăng nhập | Tạo thủ công (luồng chính là tự động qua Kafka) |
 | POST | `/api/payments/{id}/capture` | Admin, Manager | Thu tiền giao dịch đang `Authorized` (COD) |
-| POST | `/api/payments/{id}/refund` | Admin, Manager | Hoàn tiền (hỗ trợ hoàn một phần) |
+| POST | `/api/payments/{id}/refund` | Admin, Manager | Hoàn tay (một phần hoặc toàn bộ). Body: `amount`, `reason`, `expectedRefundedAmount` (cho trống) |
+| POST | `/api/payments/{id}/refunds/{refundId}/approve` | Admin, Manager | Duyệt khoản cần hoàn, cũng dùng để thử lại. Không có body |
+| POST | `/api/payments/{id}/refunds/{refundId}/close-cod` | Admin, Manager | Đóng khoản của đơn COD. Body: `outcome` (`ReturnedToCustomer`, `NotCollected`), `note` (bắt buộc, tối đa 300) |
 | POST | `/api/payments/{id}/fail` | Admin | Đánh dấu thất bại thủ công |
+
+**Đơn đã hủy:** đơn đã thu tiền thì sinh một khoản cần hoàn; đơn COD chưa thu thì giao dịch thành `Cancelled`.
+Thu tiền và tạo thanh toán cho đơn đã hủy đều bị từ chối.
+
+**`PaymentDto`** thêm `orderNumber` (chỉ Admin, Manager; giao dịch không có mã thì null) và `canRefund`
+(còn tiền hoàn được và không có khoản nào đang giữ tiền). `refundableAmount` đã trừ các khoản đang giữ tiền.
+`needsRefund=true` lọc giao dịch còn ít nhất một khoản đang giữ tiền; số giao dịch ở `totalCount`.
+
+**`RefundDto`** thêm `status`, `source`, `failureReason`, `note`, `approvedAtUtc`, `completedAtUtc`, `canApprove`,
+`canCloseCod`. `failureReason`, `note` chỉ có giá trị với Admin, Manager; hai cờ luôn false với người khác.
+Field null không có mặt trong JSON.
+
+| `status` | Nghĩa | Giữ tiền |
+|---|---|---|
+| `Due` | Cần hoàn, chờ duyệt | có |
+| `Processing` | Đang hoàn, hoặc chưa rõ kết quả (có `failureReason`) | có |
+| `Declined` | Cổng từ chối | có, trừ khoản `source=Manual` |
+| `Succeeded` | Đã hoàn | không |
+| `NotCollected` | Đóng, chưa thu thật | không |
+
+`source`: `OrderCancelled` (mỗi giao dịch tối đa một), `Manual` (hoàn tay), `ManualDue` (hoàn tay bị từ chối khi
+đơn đã hủy). Khoản `Processing` thử lại được khi đã ghi chưa rõ kết quả, hoặc lần thử gần nhất quá 5 phút; thử lại
+gửi cùng khóa chống trùng. Cổng được chờ tối đa 60 giây.
+
+| Lỗi | HTTP | `code` |
+|---|---|---|
+| Không có khoản hoàn | 404 | `payment.refund_not_found` |
+| Hoàn tay khi có khoản đang giữ tiền; "chưa thu" khi còn khoản `Processing` | 409 | `payment.refund_in_progress` |
+| Khoản đang được hoàn | 409 | `payment.refund_processing` |
+| Khoản đã xử lý xong | 409 | `payment.refund_closed` |
+| Không xử lý theo cách đó được (COD và không COD) | 409 | `payment.refund_wrong_method` |
+| "Chưa thu" khi đã hoàn một phần | 409 | `payment.refund_already_partial` |
+| Cổng từ chối | 409 | `payment.gateway_declined` |
+| Chưa rõ cổng đã hoàn chưa | 409 | `payment.refund_unconfirmed` |
+| Thu tiền, tạo thanh toán cho đơn đã hủy | 409 | `payment.order_cancelled` |
+| Hai người cùng bấm, hoặc `expectedRefundedAmount` đã cũ | 409 | `concurrency.conflict` |
+| Ghi chú trống hoặc quá 300 ký tự | 400 | `validation.failed` |
 
 **Cổng thanh toán giả lập**: đơn có tổng tiền chia hết cho 13 luôn bị từ chối
 (`PaymentGateway__ForceFailAmountMultiple`), cộng thêm 10% lỗi ngẫu nhiên.

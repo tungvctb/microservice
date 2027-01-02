@@ -12,6 +12,8 @@ public sealed record PaymentFilter : PageRequest
     public PaymentMethod? Method { get; init; }
     public DateTime? FromUtc { get; init; }
     public DateTime? ToUtc { get; init; }
+    /// <summary>Chỉ lấy giao dịch còn khoản hoàn phải xử lý.</summary>
+    public bool NeedsRefund { get; init; }
 }
 
 public interface IPaymentRepository

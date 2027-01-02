@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Payment.Domain.Entities;
+using Payment.Domain.Enums;
 
 namespace Payment.Infrastructure.Persistence.Configurations;
 
@@ -12,6 +13,7 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.OrderId).HasColumnName("order_id");
+        builder.Property(x => x.OrderNumber).HasColumnName("order_number").HasMaxLength(40);
         builder.Property(x => x.CustomerId).HasColumnName("customer_id");
         builder.Property(x => x.Method).HasColumnName("method").HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(25);
@@ -66,11 +68,47 @@ public sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
         builder.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc");
 
+        // Mặc định ở DB: dòng cũ nhận giá trị này, và bản cũ của service vẫn ghi được
+        builder.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(RefundStatus.Succeeded);
+        builder.Property(x => x.Source).HasColumnName("source").HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(RefundSource.Manual);
+        builder.Property(x => x.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(100);
+        builder.Property(x => x.FailureReason).HasColumnName("failure_reason").HasMaxLength(500);
+        builder.Property(x => x.Note).HasColumnName("note").HasMaxLength(300);
+        builder.Property(x => x.ApprovedBy).HasColumnName("approved_by");
+        builder.Property(x => x.ApprovedByEmail).HasColumnName("approved_by_email").HasMaxLength(256);
+        builder.Property(x => x.ApprovedAtUtc).HasColumnName("approved_at_utc");
+        builder.Property(x => x.LastAttemptAtUtc).HasColumnName("last_attempt_at_utc");
+        builder.Property(x => x.CompletedAtUtc).HasColumnName("completed_at_utc");
+
         builder.OwnsOne(x => x.Amount, money =>
         {
             money.Property(m => m.Amount).HasColumnName("amount").HasPrecision(18, 2).IsRequired();
             money.Property(m => m.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         });
         builder.Navigation(x => x.Amount).IsRequired();
+
+        builder.Ignore(x => x.HoldsMoney);
+        builder.HasIndex(x => x.PaymentId);
+        // Mỗi đơn hủy một khoản, kể cả khi việc hủy và việc thu cùng ghi
+        builder.HasIndex(x => x.PaymentId, "ux_refunds_payment_order_cancelled")
+            .IsUnique().HasFilter("source = 'OrderCancelled'");
+    }
+}
+
+public sealed class CancelledOrderConfiguration : IEntityTypeConfiguration<CancelledOrder>
+{
+    public void Configure(EntityTypeBuilder<CancelledOrder> builder)
+    {
+        builder.ToTable("cancelled_orders");
+        builder.HasKey(x => x.OrderId);
+        builder.Property(x => x.OrderId).HasColumnName("order_id").ValueGeneratedNever();
+        builder.Property(x => x.OrderNumber).HasColumnName("order_number")
+            .HasMaxLength(CancelledOrder.OrderNumberMaxLength).IsRequired();
+        builder.Property(x => x.CustomerId).HasColumnName("customer_id");
+        builder.Property(x => x.Reason).HasColumnName("reason")
+            .HasMaxLength(CancelledOrder.ReasonMaxLength).IsRequired();
+        builder.Property(x => x.CancelledAtUtc).HasColumnName("cancelled_at_utc");
     }
 }

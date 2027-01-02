@@ -175,7 +175,12 @@ export interface OrderStatistics {
 
 // ----------------------------------------------------------------- payments --
 export type PaymentStatus =
-  | 'Pending' | 'Authorized' | 'Captured' | 'Failed' | 'Refunded' | 'PartiallyRefunded'
+  | 'Pending' | 'Authorized' | 'Captured' | 'Failed' | 'Refunded' | 'PartiallyRefunded' | 'Cancelled'
+
+// API bỏ hẳn field null khỏi JSON, nên so bằng `== null`.
+export type RefundStatus = 'Due' | 'Processing' | 'Declined' | 'Succeeded' | 'NotCollected'
+
+export type CodOutcome = 'ReturnedToCustomer' | 'NotCollected'
 
 export interface Refund {
   id: string
@@ -184,6 +189,14 @@ export interface Refund {
   reason: string
   transactionRef?: string | null
   createdAtUtc: string
+  status: RefundStatus
+  source: 'OrderCancelled' | 'Manual' | 'ManualDue'
+  failureReason?: string | null
+  note?: string | null
+  approvedAtUtc?: string | null
+  completedAtUtc?: string | null
+  canApprove: boolean
+  canCloseCod: boolean
 }
 
 export interface Payment {
@@ -201,6 +214,8 @@ export interface Payment {
   createdAtUtc: string
   completedAtUtc?: string | null
   refunds: Refund[]
+  orderNumber?: string | null
+  canRefund: boolean
 }
 
 // ------------------------------------------------------------ notifications --

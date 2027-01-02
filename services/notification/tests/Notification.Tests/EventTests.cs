@@ -75,6 +75,17 @@ public sealed class EventTests : NotificationTest
     }
 
     [Fact]
+    public async Task Cau_thong_bao_dung_so_tien_cua_story()
+    {
+        await Host.DeliverAsync(RefundDue(250_000m));
+        await Host.DeliverAsync(Refunded(350_000m));
+
+        Assert.Equal("Đơn ORD-20270102-123456 đã hủy, cần hoàn 250.000 ₫.",
+            Assert.Single(await Host.ListAsync(Manager)).Body);
+        Assert.Equal("Shop đã hoàn 350.000 ₫ cho đơn hàng của bạn.", Assert.Single(await Host.ListAsync(Customer)).Body);
+    }
+
+    [Fact]
     public async Task Hoan_xong_chi_khach_cua_don_duoc_bao()
     {
         var @event = Refunded(100_000m);

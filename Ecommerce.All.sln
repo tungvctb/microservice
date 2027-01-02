@@ -75,6 +75,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Infrastructu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Testing", "shared\BuildingBlocks\BuildingBlocks.Testing\BuildingBlocks.Testing.csproj", "{75B3C001-02BD-4F8F-B61B-74E2B27A1D7B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Payment.Tests", "services\payment\tests\Payment.Tests\Payment.Tests.csproj", "{E51AB55E-DDFE-491B-B24E-76341C790D6C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -217,6 +219,10 @@ Global
 		{75B3C001-02BD-4F8F-B61B-74E2B27A1D7B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{75B3C001-02BD-4F8F-B61B-74E2B27A1D7B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{75B3C001-02BD-4F8F-B61B-74E2B27A1D7B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E51AB55E-DDFE-491B-B24E-76341C790D6C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E51AB55E-DDFE-491B-B24E-76341C790D6C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E51AB55E-DDFE-491B-B24E-76341C790D6C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E51AB55E-DDFE-491B-B24E-76341C790D6C}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -257,5 +263,6 @@ Global
 		{E4F05D4C-0D6E-4460-9394-28100D260547} = {F8691A4F-CEDB-1E15-E612-3146EE04F3E3}
 		{15329822-98B3-4392-9CAB-C253352704FE} = {F8691A4F-CEDB-1E15-E612-3146EE04F3E3}
 		{75B3C001-02BD-4F8F-B61B-74E2B27A1D7B} = {F8691A4F-CEDB-1E15-E612-3146EE04F3E3}
+		{E51AB55E-DDFE-491B-B24E-76341C790D6C} = {F8691A4F-CEDB-1E15-E612-3146EE04F3E3}
 	EndGlobalSection
 EndGlobal

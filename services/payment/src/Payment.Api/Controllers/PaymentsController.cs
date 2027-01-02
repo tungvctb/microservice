@@ -55,7 +55,24 @@ public sealed class PaymentsController : ApiControllerBase
     [Authorize(Roles = "Admin,Manager")]
     [ProducesResponseType(typeof(ApiResponse<PaymentDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Refund(Guid id, [FromBody] RefundRequest request, CancellationToken ct)
-        => ToResponse(await Dispatcher.Send(new RefundPaymentCommand(id, request.Amount, request.Reason), ct));
+        => ToResponse(await Dispatcher.Send(new RefundPaymentCommand(
+            id, request.Amount, request.Reason, request.ExpectedRefundedAmount), ct));
+
+    /// <summary>Duyệt một khoản cần hoàn, hoặc thử lại khoản chưa hoàn được.</summary>
+    [HttpPost("{id:guid}/refunds/{refundId:guid}/approve")]
+    [Authorize(Roles = "Admin,Manager")]
+    [ProducesResponseType(typeof(ApiResponse<PaymentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ApproveRefund(Guid id, Guid refundId, CancellationToken ct)
+        => ToResponse(await Dispatcher.Send(new ApproveRefundCommand(id, refundId), ct));
+
+    /// <summary>Đóng khoản cần hoàn của đơn COD: đã trả khách, hoặc chưa thu thật.</summary>
+    [HttpPost("{id:guid}/refunds/{refundId:guid}/close-cod")]
+    [Authorize(Roles = "Admin,Manager")]
+    [ProducesResponseType(typeof(ApiResponse<PaymentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseCodRefund(Guid id, Guid refundId, [FromBody] CloseCodRequest request,
+        CancellationToken ct)
+        => ToResponse(await Dispatcher.Send(
+            new CloseCodRefundCommand(id, refundId, request.Outcome, request.Note), ct));
 
     [HttpPost("{id:guid}/fail")]
     [Authorize(Roles = "Admin")]
@@ -63,5 +80,6 @@ public sealed class PaymentsController : ApiControllerBase
         => ToResponse(await Dispatcher.Send(new FailPaymentCommand(id, request.Reason), ct));
 }
 
-public sealed record RefundRequest(decimal Amount, string Reason);
+public sealed record RefundRequest(decimal Amount, string Reason, decimal? ExpectedRefundedAmount = null);
+public sealed record CloseCodRequest(CodCloseOutcome? Outcome, string? Note);
 public sealed record FailRequest(string Reason);

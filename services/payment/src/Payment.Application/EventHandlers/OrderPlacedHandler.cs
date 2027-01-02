@@ -4,6 +4,7 @@ using BuildingBlocks.Contracts.IntegrationEvents;
 using Microsoft.Extensions.Logging;
 using Payment.Application.Payments.Commands;
 using Payment.Domain.Enums;
+using Payment.Domain.Errors;
 
 namespace Payment.Application.EventHandlers;
 
@@ -27,9 +28,14 @@ public sealed class OrderPlacedHandler(IDispatcher dispatcher, ILogger<OrderPlac
             @event.TotalAmount,
             @event.Currency,
             method,
-            IdempotencyKey: $"order-{@event.OrderId}"), ct);
+            IdempotencyKey: $"order-{@event.OrderId}")
+        {
+            OrderNumber = @event.OrderNumber
+        }, ct);
 
-        if (result.IsFailure)
+        if (result.IsFailure && result.Error == PaymentErrors.OrderCancelled)
+            logger.LogInformation("Đơn {OrderNumber} đã hủy trước khi thu, không thu tiền", @event.OrderNumber);
+        else if (result.IsFailure)
             logger.LogError("Xử lý thanh toán cho đơn {OrderId} thất bại: {Error}",
                 @event.OrderId, result.Error.Message);
         else

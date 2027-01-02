@@ -45,6 +45,8 @@ public static class DependencyInjection
 
         builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<PaymentDbContext>());
         builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+        builder.Services.AddScoped<ICancelledOrderRepository, CancelledOrderRepository>();
+        builder.Services.AddSingleton<IWriteConflictDetector, WriteConflictDetector>();
 
         builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres",
             tags: new[] { "ready" }, timeout: TimeSpan.FromSeconds(3));

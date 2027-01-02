@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Payment.Domain.Repositories;
@@ -53,11 +54,18 @@ public sealed class SimulatedPaymentGateway(
         return new GatewayResult(true, reference, null);
     }
 
-    public async Task<GatewayResult> RefundAsync(string transactionRef, decimal amount, CancellationToken ct = default)
+    // Chỉ nhớ trong bộ nhớ: tắt service là quên. Cổng thật phải tự chống trùng theo khóa.
+    private readonly ConcurrentDictionary<string, GatewayResult> _refunds = new();
+
+    public async Task<GatewayResult> RefundAsync(string transactionRef, decimal amount, string idempotencyKey,
+        CancellationToken ct = default)
     {
         await SimulateLatencyAsync(ct);
-        logger.LogInformation("Hoàn {Amount} cho giao dịch {Ref}", amount, transactionRef);
-        return new GatewayResult(true, $"RFD-{Guid.NewGuid():N}"[..20], null);
+        return _refunds.GetOrAdd(idempotencyKey, _ =>
+        {
+            logger.LogInformation("Hoàn {Amount} cho giao dịch {Ref}", amount, transactionRef);
+            return new GatewayResult(true, $"RFD-{Guid.NewGuid():N}"[..20], null);
+        });
     }
 
     private Task SimulateLatencyAsync(CancellationToken ct) =>

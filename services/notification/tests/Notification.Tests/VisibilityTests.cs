@@ -1,7 +1,9 @@
 using BuildingBlocks.Contracts.IntegrationEvents;
 using BuildingBlocks.Core.Results;
 using BuildingBlocks.Testing;
+using Microsoft.EntityFrameworkCore;
 using Notification.Application.Notifications.Commands;
+using Npgsql;
 
 namespace Notification.Tests;
 
@@ -107,6 +109,76 @@ public sealed class VisibilityTests : NotificationTest
         }
 
         Assert.False(Assert.Single(await Host.ListAsync(Manager)).IsRead);
+    }
+
+    [Fact]
+    public async Task Khach_doc_tat_ca_thi_thong_bao_cua_vai_Manager_van_chua_doc()
+    {
+        await Host.NotifyAsync(role: "Manager");
+        await Host.NotifyAsync(recipientId: Customer.Id);
+
+        Host.SignInAs(Customer);
+        Assert.Equal(1, (await Host.SendAsync(new MarkAllNotificationsReadCommand())).Value);
+
+        Assert.False(Assert.Single(await Host.ListAsync(Manager)).IsRead);
+        Assert.Equal(1, await Host.UnreadAsync(Manager));
+    }
+
+    [Fact]
+    public async Task Thong_bao_co_ca_nguoi_nhan_lan_vai_tro_thi_chi_nguoi_nhan_danh_dau_doc_duoc()
+    {
+        var notification = await Host.NotifyAsync(recipientId: Customer.Id, role: "Manager");
+
+        Host.SignInAs(Manager);
+        DomainAssert.Failed(await Host.SendAsync(new MarkNotificationReadCommand(notification.Id)),
+            "notification.forbidden", ErrorType.Forbidden);
+        Assert.Equal(0, (await Host.SendAsync(new MarkAllNotificationsReadCommand())).Value);
+        Assert.False(Assert.Single(await Host.ListAsync(Customer)).IsRead);
+
+        Host.SignInAs(Customer);
+        Assert.Equal(1, (await Host.SendAsync(new MarkAllNotificationsReadCommand())).Value);
+        Assert.True(Assert.Single(await Host.ListAsync(Customer)).IsRead);
+    }
+
+    [Fact]
+    public async Task Hai_Manager_cung_doc_mot_thong_bao_thi_cuoi_cung_la_da_doc()
+    {
+        var other = Account.New("Manager");
+        var notification = await Host.NotifyAsync(role: "Manager");
+
+        async Task ReadAsync(Account account)
+        {
+            Host.SignInAs(account);
+            try
+            {
+                DomainAssert.Succeeded(await Host.SendAsync(new MarkNotificationReadCommand(notification.Id)));
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Người chậm nhận 409 của lỗi ghi trùng, không phải 500
+            }
+        }
+
+        // Giữ khóa dòng để cả hai cùng đọc "chưa đọc" rồi mới ghi
+        await using var holder = new NpgsqlConnection(Host.Database.ConnectionString);
+        await holder.OpenAsync();
+        await using var transaction = await holder.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand(
+                         "SELECT 1 FROM notification.notifications WHERE \"Id\" = @id FOR UPDATE", holder, transaction))
+        {
+            hold.Parameters.AddWithValue("id", notification.Id);
+            await hold.ExecuteScalarAsync();
+        }
+
+        var first = Task.Run(() => ReadAsync(Manager));
+        await Eventually.TrueAsync(async () => await Host.Database.WaitingOnLockAsync() == 1, "người đầu chờ ghi");
+        var second = Task.Run(() => ReadAsync(other));
+        await Eventually.TrueAsync(async () => await Host.Database.WaitingOnLockAsync() == 2, "cả hai chờ ghi");
+        await transaction.CommitAsync();
+        await Task.WhenAll(first, second);
+
+        Assert.True(Assert.Single(await Host.ListAsync(Manager)).IsRead);
+        Assert.Equal(0, await Host.UnreadAsync(other));
     }
 
     [Fact]
