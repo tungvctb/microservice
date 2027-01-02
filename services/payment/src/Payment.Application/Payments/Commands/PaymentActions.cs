@@ -11,7 +11,9 @@ namespace Payment.Application.Payments.Commands;
 /// <summary>Trừ tiền cho giao dịch đang ở trạng thái Authorized (điển hình: COD giao thành công).</summary>
 public sealed record CapturePaymentCommand(Guid PaymentId) : ICommand<PaymentDto>;
 
-internal sealed class CapturePaymentHandler(IPaymentRepository payments, IUnitOfWork unitOfWork)
+internal sealed class CapturePaymentHandler(
+    IPaymentRepository payments, IUnitOfWork unitOfWork,
+    ICancelledOrderRepository cancelledOrders, CancelledOrderSettlement settlement)
     : ICommandHandler<CapturePaymentCommand, PaymentDto>
 {
     public async Task<Result<PaymentDto>> Handle(CapturePaymentCommand command, CancellationToken ct)
@@ -19,10 +21,17 @@ internal sealed class CapturePaymentHandler(IPaymentRepository payments, IUnitOf
         var payment = await payments.GetByIdAsync(command.PaymentId, ct);
         if (payment is null) return Result.Failure<PaymentDto>(PaymentErrors.NotFound(command.PaymentId));
 
-        payment.Capture(payment.TransactionRef ?? $"CAP-{Guid.NewGuid():N}"[..20]);
-        await unitOfWork.SaveChangesAsync(ct);
+        if (await cancelledOrders.FindAsync(payment.OrderId, ct) is not null)
+        {
+            await settlement.SettleAsync(payment.OrderId, ct);
+            return Result.Failure<PaymentDto>(PaymentErrors.OrderCancelled);
+        }
 
-        return Result.Success(payment.ToDto());
+        payment.Capture(payment.TransactionRef ?? $"CAP-{Guid.NewGuid():N}"[..20]);
+        await unitOfWork.SaveChangesAsync(CancellationToken.None);
+        var settled = await settlement.SettleAsync(payment.OrderId, CancellationToken.None);
+
+        return Result.Success((settled ?? payment).ToDto());
     }
 }
 

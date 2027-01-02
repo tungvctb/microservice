@@ -12,8 +12,7 @@ public sealed class DoubleRefundTests : IClassFixture<PaymentFixture>
     public DoubleRefundTests(PaymentFixture fixture)
     {
         _host = fixture.Host;
-        _host.ResetDoubles();
-        _host.Gateway().Reset();
+        _host.ResetAll();
     }
 
     [Theory]

@@ -29,6 +29,18 @@ public sealed class Refund : Entity
     public bool HoldsMoney => Status is RefundStatus.Due or RefundStatus.Processing
                               || (Status == RefundStatus.Declined && Source != RefundSource.Manual);
 
+    internal static Refund CreateDue(Guid paymentId, decimal amount, string currency, string reason,
+        RefundSource source)
+    {
+        var refund = Create(paymentId, amount, currency, reason);
+        refund.Status = RefundStatus.Due;
+        refund.Source = source;
+        refund.IdempotencyKey = NewKey();
+        return refund;
+    }
+
+    private static string NewKey() => $"rf-{Guid.NewGuid():N}";
+
     internal static Refund Create(Guid paymentId, decimal amount, string currency, string reason) => new()
     {
         PaymentId = paymentId,

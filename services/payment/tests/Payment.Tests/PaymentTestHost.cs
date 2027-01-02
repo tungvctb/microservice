@@ -1,14 +1,18 @@
+using BuildingBlocks.Application.Cqrs;
 using BuildingBlocks.Contracts.IntegrationEvents;
+using BuildingBlocks.Core.Results;
 using BuildingBlocks.Infrastructure;
 using BuildingBlocks.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Payment.Application;
 using Payment.Domain.Entities;
 using Payment.Domain.Enums;
 using Payment.Domain.Repositories;
 using Payment.Infrastructure;
 using Payment.Infrastructure.Persistence;
+using Payment.Infrastructure.Persistence.Repositories;
 
 namespace Payment.Tests;
 
@@ -26,6 +30,10 @@ public static class PaymentTestHost
             {
                 services.AddSingleton<FakePaymentGateway>();
                 services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<FakePaymentGateway>());
+                services.AddSingleton<TestHooks>();
+                services.AddScoped<ICancelledOrderRepository>(sp => new HookedCancelledOrders(
+                    ActivatorUtilities.CreateInstance<CancelledOrderRepository>(sp),
+                    sp.GetRequiredService<TestHooks>()));
                 configure?.Invoke(services);
             }
         };
@@ -46,6 +54,54 @@ public static class PaymentTestHost
 
     public static FakePaymentGateway Gateway(this ServiceTestHost<PaymentDbContext> host) =>
         host.Services.GetRequiredService<FakePaymentGateway>();
+
+    public static TestHooks Hooks(this ServiceTestHost<PaymentDbContext> host) =>
+        host.Services.GetRequiredService<TestHooks>();
+
+    /// <summary>Đưa cổng giả, móc chèn và người dùng về mặc định, gọi ở đầu mỗi test dùng chung host.</summary>
+    public static void ResetAll(this ServiceTestHost<PaymentDbContext> host)
+    {
+        host.ResetDoubles();
+        host.Gateway().Reset();
+        host.Hooks().Reset();
+    }
+
+    /// <summary>Gửi command với token của request, để thử trường hợp người gọi ngắt kết nối.</summary>
+    public static async Task<Result<T>> SendAsync<T>(this ServiceTestHost<PaymentDbContext> host,
+        ICommand<T> command, CancellationToken ct)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(command, ct);
+    }
+
+    /// <summary>
+    /// Hai thao tác cùng đọc giao dịch rồi mới ghi, thao tác đầu ghi trước: giữ khóa dòng tới khi cả hai cùng chờ.
+    /// </summary>
+    public static async Task RunTogetherAsync(this ServiceTestHost<PaymentDbContext> host, Guid paymentId,
+        Func<Task> first, Func<Task> second)
+    {
+        await using var holder = new NpgsqlConnection(host.Database.ConnectionString);
+        await holder.OpenAsync();
+        await using var transaction = await holder.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand(
+                         "SELECT 1 FROM payment.payments WHERE \"Id\" = @id FOR UPDATE", holder, transaction))
+        {
+            hold.Parameters.AddWithValue("id", paymentId);
+            await hold.ExecuteScalarAsync();
+        }
+
+        Task WaitingAsync(int count) => Eventually.TrueAsync(
+            async () => await host.Database.WaitingOnLockAsync() == count,
+            $"{count} thao tác cùng chờ ghi dòng giao dịch", diagnostics: host.Problems);
+
+        var firstRun = Task.Run(first);
+        await WaitingAsync(1);
+        var secondRun = Task.Run(second);
+        await WaitingAsync(2);
+
+        await transaction.CommitAsync();
+        await Task.WhenAll(firstRun, secondRun);
+    }
 
     public static void SignInAsStaff(this ServiceTestHost<PaymentDbContext> host, string role = "Manager")
     {

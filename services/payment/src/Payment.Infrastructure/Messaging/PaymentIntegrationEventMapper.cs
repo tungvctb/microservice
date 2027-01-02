@@ -33,6 +33,15 @@ public sealed class PaymentIntegrationEventMapper : IIntegrationEventMapper
             Amount = e.Amount,
             Reason = e.Reason
         },
+        PaymentRefundDueDomainEvent e => new PaymentRefundDueIntegrationEvent
+        {
+            RefundId = e.RefundId,
+            PaymentId = e.PaymentId,
+            OrderId = e.OrderId,
+            OrderNumber = e.OrderNumber,
+            Amount = e.Amount,
+            Currency = e.Currency
+        },
         _ => null
     };
 }

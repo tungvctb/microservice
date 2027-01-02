@@ -14,8 +14,7 @@ public sealed class CancelledOrderMoneyTests : IClassFixture<PaymentFixture>
     public CancelledOrderMoneyTests(PaymentFixture fixture)
     {
         _host = fixture.Host;
-        _host.ResetDoubles();
-        _host.Gateway().Reset();
+        _host.ResetAll();
     }
 
     [Fact]

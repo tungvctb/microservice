@@ -11,3 +11,6 @@ public sealed record PaymentFailedDomainEvent(
 
 public sealed record PaymentRefundedDomainEvent(
     Guid PaymentId, Guid OrderId, decimal Amount, string Reason) : DomainEvent;
+
+public sealed record PaymentRefundDueDomainEvent(
+    Guid RefundId, Guid PaymentId, Guid OrderId, string OrderNumber, decimal Amount, string Currency) : DomainEvent;

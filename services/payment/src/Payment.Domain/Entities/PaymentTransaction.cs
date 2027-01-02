@@ -29,7 +29,13 @@ public sealed class PaymentTransaction : AggregateRoot
     public DateTime? CompletedAtUtc { get; private set; }
 
     public IReadOnlyCollection<Refund> Refunds => _refunds.AsReadOnly();
-    public decimal RefundableAmount => Amount.Amount - RefundedAmount;
+    /// <summary>Tiền của các khoản chưa xử lý xong.</summary>
+    public decimal HeldAmount => _refunds.Where(r => r.HoldsMoney).Sum(r => r.Amount.Amount);
+
+    /// <summary>Còn được hoàn: đã thu trừ đã hoàn trừ đang bị giữ.</summary>
+    public decimal RefundableAmount => Status is PaymentStatus.Captured or PaymentStatus.PartiallyRefunded
+        ? Amount.Amount - RefundedAmount - HeldAmount
+        : 0;
 
     public static PaymentTransaction Create(Guid orderId, Guid customerId, decimal amount,
         string currency, PaymentMethod method, string idempotencyKey, string? orderNumber = null)
@@ -75,7 +81,8 @@ public sealed class PaymentTransaction : AggregateRoot
 
     public void Fail(string reason)
     {
-        if (Status is PaymentStatus.Captured or PaymentStatus.Refunded)
+        if (Status is PaymentStatus.Captured or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded
+            or PaymentStatus.Cancelled)
             throw new DomainException("payment.invalid_state",
                 $"Giao dịch đã {Status}, không thể đánh dấu thất bại.");
 
@@ -85,6 +92,33 @@ public sealed class PaymentTransaction : AggregateRoot
         Touch();
 
         Raise(new PaymentFailedDomainEvent(Id, OrderId, CustomerId, Amount.Amount, reason));
+    }
+
+    /// <summary>
+    /// Xử lý giao dịch của một đơn đã hủy. Gọi bao nhiêu lần cũng chỉ ra một khoản cần hoàn.
+    /// </summary>
+    public void ApplyOrderCancelled(string orderNumber)
+    {
+        if (Status is PaymentStatus.Pending or PaymentStatus.Authorized)
+        {
+            // Chưa thu đồng nào: đóng lại, không phải thanh toán thất bại
+            Status = PaymentStatus.Cancelled;
+            CompletedAtUtc = DateTime.UtcNow;
+            Touch();
+        }
+        else if (RefundableAmount > 0 && _refunds.All(r => r.Source != RefundSource.OrderCancelled))
+        {
+            var refund = Refund.CreateDue(Id, RefundableAmount, Amount.Currency, "Đơn đã hủy",
+                RefundSource.OrderCancelled);
+            _refunds.Add(refund);
+            Touch();
+            Raise(new PaymentRefundDueDomainEvent(refund.Id, Id, OrderId, orderNumber,
+                refund.Amount.Amount, refund.Amount.Currency));
+        }
+
+        // Còn lệnh hoàn đang chạy thì dòng này phải đổi, kể cả khi không thêm khoản nào: lệnh đó đã đọc
+        // "đơn chưa hủy", phải gặp ghi trùng để đọc lại. Không thì cổng từ chối là mất khoản cần hoàn.
+        if (_refunds.Any(r => r.Status == RefundStatus.Processing)) Touch();
     }
 
     public Refund IssueRefund(decimal amount, string reason)

@@ -1,11 +1,13 @@
 using BuildingBlocks.Application.Cqrs;
 using BuildingBlocks.Core.Abstractions;
 using BuildingBlocks.Core.Results;
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using Payment.Application.Common;
 using Payment.Domain.Entities;
 using Payment.Domain.Enums;
+using Payment.Domain.Errors;
 using Payment.Domain.Repositories;
 
 namespace Payment.Application.Payments.Commands;
@@ -16,7 +18,12 @@ public sealed record ProcessPaymentCommand(
     decimal Amount,
     string Currency,
     PaymentMethod Method,
-    string IdempotencyKey) : ICommand<PaymentDto>;
+    string IdempotencyKey) : ICommand<PaymentDto>
+{
+    /// <summary>Chỉ handler của event đặt hàng điền; body của API không nhận trường này.</summary>
+    [JsonIgnore]
+    public string? OrderNumber { get; init; }
+}
 
 public sealed class ProcessPaymentValidator : AbstractValidator<ProcessPaymentCommand>
 {
@@ -38,10 +45,19 @@ internal sealed class ProcessPaymentHandler(
     IPaymentRepository payments,
     IPaymentGateway gateway,
     IUnitOfWork unitOfWork,
+    ICancelledOrderRepository cancelledOrders,
+    CancelledOrderSettlement settlement,
     ILogger<ProcessPaymentHandler> logger) : ICommandHandler<ProcessPaymentCommand, PaymentDto>
 {
     public async Task<Result<PaymentDto>> Handle(ProcessPaymentCommand command, CancellationToken ct)
     {
+        // Xét dấu hủy trước tiên, trước cả chỗ trả về giao dịch có sẵn
+        if (await cancelledOrders.FindAsync(command.OrderId, ct) is not null)
+        {
+            await settlement.SettleAsync(command.OrderId, ct);
+            return Result.Failure<PaymentDto>(PaymentErrors.OrderCancelled);
+        }
+
         var existing = await payments.GetByIdempotencyKeyAsync(command.IdempotencyKey, ct)
                        ?? await payments.GetByOrderIdAsync(command.OrderId, ct);
 
@@ -49,11 +65,13 @@ internal sealed class ProcessPaymentHandler(
         {
             logger.LogInformation("Bỏ qua xử lý trùng cho đơn {OrderId} — đã có giao dịch {PaymentId} ({Status})",
                 command.OrderId, existing.Id, existing.Status);
-            return Result.Success(existing.ToDto());
+            // Đọc lại dấu hủy: lần trước có thể đã thu rồi dừng trước khi kịp ghi khoản cần hoàn
+            var current = await settlement.SettleAsync(existing.OrderId, ct) ?? existing;
+            return Result.Success(current.ToDto());
         }
 
         var payment = PaymentTransaction.Create(command.OrderId, command.CustomerId,
-            command.Amount, command.Currency, command.Method, command.IdempotencyKey);
+            command.Amount, command.Currency, command.Method, command.IdempotencyKey, command.OrderNumber);
 
         payments.Add(payment);
 
@@ -61,22 +79,28 @@ internal sealed class ProcessPaymentHandler(
         if (command.Method == PaymentMethod.Cod)
         {
             payment.Authorize($"COD-{payment.Id:N}"[..20]);
-            await unitOfWork.SaveChangesAsync(ct);
-            return Result.Success(payment.ToDto());
+            return await SaveAndSettleAsync(payment);
         }
 
         var gatewayResult = await gateway.ChargeAsync(new GatewayChargeRequest(
             command.OrderId, command.CustomerId, command.Amount, command.Currency,
-            command.Method.ToString(), command.IdempotencyKey), ct);
+            command.Method.ToString(), command.IdempotencyKey), CancellationToken.None);
 
         if (gatewayResult.Success)
             payment.Capture(gatewayResult.TransactionRef!);
         else
             payment.Fail(gatewayResult.FailureReason ?? "Cổng thanh toán từ chối giao dịch.");
 
-        await unitOfWork.SaveChangesAsync(ct);
-
         logger.LogInformation("Thanh toán đơn {OrderId}: {Status}", command.OrderId, payment.Status);
-        return Result.Success(payment.ToDto());
+        return await SaveAndSettleAsync(payment);
+    }
+
+    // Từ lúc gọi cổng trở đi không dùng token của request: người gọi ngắt thì giao dịch vẫn phải được lưu.
+    // Lưu xong mới đọc lại dấu hủy, vì đơn có thể vừa bị hủy.
+    private async Task<Result<PaymentDto>> SaveAndSettleAsync(PaymentTransaction payment)
+    {
+        await unitOfWork.SaveChangesAsync(CancellationToken.None);
+        var settled = await settlement.SettleAsync(payment.OrderId, CancellationToken.None);
+        return Result.Success((settled ?? payment).ToDto());
     }
 }
